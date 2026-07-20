@@ -35,6 +35,7 @@ struct ContentView: View {
     @AppStorage("planet_parent_code") private var planetParentCode = ""
     @AppStorage("planet_code") private var planetCode = ""
     @AppStorage("planet_keys") private var planetKeysData = ""
+    @AppStorage("planet_ai_models") private var planetAIModelsData = ""
     @AppStorage("auth_session") private var authSessionCookie = ""
     @AppStorage("avatar_user") private var avatarUser = ""
     @AppStorage("avatar_digest") private var avatarDigest = ""
@@ -258,20 +259,24 @@ struct ContentView: View {
     }
 
     private func storeConfiguration(from data: Data) {
-        guard let configuration = try? JSONDecoder().decode(ServerConfigurationResponse.self, from: data),
-              let doc = configuration.rows.first?.doc else {
+        guard let configuration = try? JSONDecoder().decode(ServerConfigurationResponse.self, from: data) else {
             return
         }
+        let docs = configuration.rows.compactMap(\.doc)
 
-        if let parentCode = doc.parentCode {
+        if let parentCode = docs.compactMap(\.parentCode).first {
             planetParentCode = parentCode
         }
-        if let code = doc.code {
+        if let code = docs.compactMap(\.code).first {
             planetCode = code
         }
-        if let keys = doc.keys,
+        if let keys = docs.compactMap(\.keys).first,
            let encoded = try? JSONEncoder().encode(keys) {
             planetKeysData = String(decoding: encoded, as: UTF8.self)
+        }
+        if let models = docs.compactMap(\.models).first,
+           let encoded = try? JSONEncoder().encode(models) {
+            planetAIModelsData = String(decoding: encoded, as: UTF8.self)
         }
     }
 
@@ -280,7 +285,8 @@ struct ContentView: View {
             return
         }
 
-        let digest = profile.attachments?.img?.digest ?? ""
+        let attachment = profile.preferredAvatarAttachment
+        let avatarVersion = attachment?.cacheVersion ?? ""
         let fullName = [profile.firstName, profile.middleName, profile.lastName]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
@@ -289,7 +295,8 @@ struct ContentView: View {
             profileUsername = profile.name ?? username
             profileDisplayName = fullName.isEmpty ? username : fullName
         }
-        if digest.isEmpty {
+        guard let attachment else {
+            AvatarCacheStore.remove(username: username)
             _ = await MainActor.run {
                 avatarUser = username
                 avatarDigest = ""
@@ -298,14 +305,19 @@ struct ContentView: View {
             return
         }
 
-        let shouldRefresh = avatarUser != username || avatarDigest != digest || avatarImageBase64.isEmpty
+        let shouldRefresh = avatarUser != username || avatarDigest != avatarVersion || avatarImageBase64.isEmpty
         guard shouldRefresh else { return }
 
-        if let imageData = await fetchAvatarImage(host: host, username: username) {
+        if let imageData = await AvatarCacheStore.avatarData(
+            host: host,
+            username: username,
+            authSessionCookie: authSessionCookie,
+            preferredAttachment: attachment
+        ) {
             let base64 = imageData.base64EncodedString()
             _ = await MainActor.run {
                 avatarUser = username
-                avatarDigest = digest
+                avatarDigest = avatarVersion
                 avatarImageBase64 = base64
             }
         }
@@ -325,25 +337,6 @@ struct ContentView: View {
                 return nil
             }
             return try JSONDecoder().decode(UserProfile.self, from: data)
-        } catch {
-            return nil
-        }
-    }
-
-    private func fetchAvatarImage(host: String, username: String) async -> Data? {
-        let baseHost = host.hasSuffix("/") ? host : "\(host)/"
-        guard let url = URL(string: "\(baseHost)db/_users/org.couchdb.user:\(username)/img") else {
-            return nil
-        }
-
-        do {
-            let request = requestWithAuthCookie(for: url)
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let httpResponse = response as? HTTPURLResponse,
-                  (200...299).contains(httpResponse.statusCode) else {
-                return nil
-            }
-            return data
         } catch {
             return nil
         }
@@ -573,6 +566,7 @@ struct ServerConfigurationResponse: Decodable {
         let parentCode: String?
         let code: String?
         let keys: Keys?
+        let models: Models?
     }
 
     struct Keys: Codable {
@@ -580,6 +574,10 @@ struct ServerConfigurationResponse: Decodable {
         let perplexity: String?
         let deepseek: String?
         let gemini: String?
+    }
+
+    struct Models: Codable {
+        let openai: String?
     }
 }
 
@@ -590,12 +588,45 @@ struct UserProfile: Decodable {
     let middleName: String?
     let lastName: String?
 
-    struct Attachments: Decodable {
-        let img: Attachment?
+    var preferredAvatarAttachment: AvatarAttachment? {
+        if let img = attachments?.img {
+            return AvatarAttachment(name: "img", metadata: img)
+        }
+        if let imgUnderscore = attachments?.imgUnderscore {
+            return AvatarAttachment(name: "img_", metadata: imgUnderscore)
+        }
+        return nil
     }
 
     struct Attachment: Decodable {
         let digest: String?
+        let revpos: Int?
+        let contentType: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case digest
+            case revpos
+            case contentType = "content_type"
+        }
+    }
+
+    struct Attachments: Decodable {
+        let img: Attachment?
+        let imgUnderscore: Attachment?
+
+        private enum CodingKeys: String, CodingKey {
+            case img
+            case imgUnderscore = "img_"
+        }
+    }
+
+    struct AvatarAttachment {
+        let name: String
+        let metadata: Attachment
+
+        var cacheVersion: String {
+            "\(name)|\(metadata.revpos ?? 0)|\(metadata.digest ?? "")"
+        }
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -604,6 +635,190 @@ struct UserProfile: Decodable {
         case firstName
         case middleName
         case lastName
+    }
+}
+
+private enum AvatarCacheStore {
+    private static let metadataKey = "avatar_cache_metadata"
+
+    private struct CachedAvatar: Codable {
+        let username: String
+        let attachmentName: String
+        let version: String
+        let filename: String
+    }
+
+    static func avatarData(
+        host: String,
+        username: String,
+        authSessionCookie: String,
+        preferredAttachment: UserProfile.AvatarAttachment? = nil
+    ) async -> Data? {
+        let trimmedUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedUsername.isEmpty else { return nil }
+
+        let attachment: UserProfile.AvatarAttachment
+        if let preferredAttachment {
+            attachment = preferredAttachment
+        } else {
+            guard let profile = await fetchUserProfile(host: host, username: trimmedUsername, authSessionCookie: authSessionCookie),
+                  let profileAttachment = profile.preferredAvatarAttachment else {
+                remove(username: trimmedUsername)
+                return nil
+            }
+            attachment = profileAttachment
+        }
+
+        var metadata = loadMetadata()
+        if let cached = metadata[trimmedUsername],
+           cached.version == attachment.cacheVersion,
+           let data = read(filename: cached.filename) {
+            return data
+        }
+
+        if let cached = metadata[trimmedUsername] {
+            delete(filename: cached.filename)
+        }
+
+        guard let data = await fetchAvatarImage(
+            host: host,
+            username: trimmedUsername,
+            attachmentName: attachment.name,
+            authSessionCookie: authSessionCookie
+        ) else {
+            return nil
+        }
+
+        let filename = safeFilename(for: trimmedUsername, attachmentName: attachment.name)
+        guard write(data: data, filename: filename) else { return data }
+        metadata[trimmedUsername] = CachedAvatar(
+            username: trimmedUsername,
+            attachmentName: attachment.name,
+            version: attachment.cacheVersion,
+            filename: filename
+        )
+        saveMetadata(metadata)
+        appLog("[Avatar] Cached avatar for \(trimmedUsername) attachment=\(attachment.name) version=\(attachment.cacheVersion)")
+        return data
+    }
+
+    static func remove(username: String) {
+        let trimmedUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        var metadata = loadMetadata()
+        if let cached = metadata.removeValue(forKey: trimmedUsername) {
+            delete(filename: cached.filename)
+            saveMetadata(metadata)
+        }
+    }
+
+    private static func fetchUserProfile(host: String, username: String, authSessionCookie: String) async -> UserProfile? {
+        guard let url = userProfileURL(host: host, username: username) else { return nil }
+        do {
+            var request = URLRequest(url: url)
+            if !authSessionCookie.isEmpty {
+                request.setValue("AuthSession=\(authSessionCookie)", forHTTPHeaderField: "Cookie")
+            }
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse,
+                  (200...299).contains(httpResponse.statusCode) else {
+                return nil
+            }
+            return try JSONDecoder().decode(UserProfile.self, from: data)
+        } catch {
+            return nil
+        }
+    }
+
+    private static func fetchAvatarImage(host: String, username: String, attachmentName: String, authSessionCookie: String) async -> Data? {
+        guard let url = avatarURL(host: host, username: username, attachmentName: attachmentName) else { return nil }
+        do {
+            var request = URLRequest(url: url)
+            if !authSessionCookie.isEmpty {
+                request.setValue("AuthSession=\(authSessionCookie)", forHTTPHeaderField: "Cookie")
+            }
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse,
+                  (200...299).contains(httpResponse.statusCode) else {
+                return nil
+            }
+            return data
+        } catch {
+            return nil
+        }
+    }
+
+    private static func userProfileURL(host: String, username: String) -> URL? {
+        let userId = "org.couchdb.user:\(username)"
+        return couchDBURL(host: host, pathComponents: ["db", "_users", userId])
+    }
+
+    private static func avatarURL(host: String, username: String, attachmentName: String) -> URL? {
+        let userId = "org.couchdb.user:\(username)"
+        return couchDBURL(host: host, pathComponents: ["db", "_users", userId, attachmentName])
+    }
+
+    private static func couchDBURL(host: String, pathComponents: [String]) -> URL? {
+        let baseHost = host.hasSuffix("/") ? host : "\(host)/"
+        let encodedPath = pathComponents
+            .map { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? $0 }
+            .joined(separator: "/")
+        return URL(string: "\(baseHost)\(encodedPath)")
+    }
+
+    private static func loadMetadata() -> [String: CachedAvatar] {
+        guard let data = UserDefaults.standard.data(forKey: metadataKey),
+              let decoded = try? JSONDecoder().decode([String: CachedAvatar].self, from: data) else {
+            return [:]
+        }
+        return decoded
+    }
+
+    private static func saveMetadata(_ metadata: [String: CachedAvatar]) {
+        guard let data = try? JSONEncoder().encode(metadata) else { return }
+        UserDefaults.standard.set(data, forKey: metadataKey)
+    }
+
+    private static func avatarDirectory() -> URL? {
+        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let directory = caches.appendingPathComponent("AvatarStore", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: directory.path) {
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        return directory
+    }
+
+    private static func read(filename: String) -> Data? {
+        guard let url = avatarDirectory()?.appendingPathComponent(filename) else { return nil }
+        return try? Data(contentsOf: url)
+    }
+
+    private static func write(data: Data, filename: String) -> Bool {
+        guard let url = avatarDirectory()?.appendingPathComponent(filename) else { return false }
+        do {
+            try data.write(to: url, options: [.atomic])
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private static func delete(filename: String) {
+        guard let url = avatarDirectory()?.appendingPathComponent(filename) else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    private static func safeFilename(for username: String, attachmentName: String) -> String {
+        let rawName = "\(username)_\(attachmentName)"
+        let safeName = rawName
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "\\", with: "_")
+            .replacingOccurrences(of: ":", with: "_")
+            .replacingOccurrences(of: "?", with: "_")
+            .replacingOccurrences(of: "&", with: "_")
+            .replacingOccurrences(of: "=", with: "_")
+        return "\(safeName).avatar"
     }
 }
 
@@ -1610,6 +1825,7 @@ struct DashboardView: View {
     let parentCode: String
     let authSessionCookie: String
     let onLogout: () -> Void
+    @AppStorage("selected_team_id") private var selectedTeamId = ""
     @AppStorage("selected_team_name") private var selectedTeamName = ""
     @AppStorage("voices_source") private var voicesSource: VoicesSource = .community
     @State private var selectedNavItem: DashboardNavItem = .voices
@@ -1863,7 +2079,12 @@ struct DashboardView: View {
             .opacity(selectedNavItem == .voices ? 1 : 0)
             .disabled(selectedNavItem != .voices)
 
-            PlaceholderDashboardView(title: "Surveys")
+            SurveysDashboardView(
+                serverHost: serverHost,
+                authSessionCookie: authSessionCookie,
+                selectedTeamId: selectedTeamId,
+                selectedTeamName: selectedTeamName
+            )
                 .opacity(selectedNavItem == .surveys ? 1 : 0)
                 .disabled(selectedNavItem != .surveys)
 
@@ -1902,6 +2123,7 @@ private struct VoicesDashboardView: View {
     @State private var selectedVoiceForDetail: VoicePost?
     @State private var imageViewerContext: ImageViewerContext?
     @State private var localImagePaths: [String: URL] = [:]
+    @State private var lastLoadTriggerVoiceID: String?
     @State private var fabPosition: CGSize = .zero
     @State private var fabDragOffset: CGSize = .zero
     @State private var showAddVoice = false
@@ -1951,7 +2173,12 @@ private struct VoicesDashboardView: View {
                             ForEach(voices) { voice in
                                 VStack(alignment: .leading, spacing: 8) {
                                     HStack(alignment: .top, spacing: 12) {
-                                        avatarCircle(for: voice)
+                                        VoiceAvatarCircle(
+                                            voice: voice,
+                                            size: 44,
+                                            serverHost: serverHost,
+                                            authSessionCookie: authSessionCookie
+                                        )
 
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(voice.displayName)
@@ -1985,11 +2212,7 @@ private struct VoicesDashboardView: View {
                                     selectedVoiceForDetail = voice
                                 }
                                 .onAppear {
-                                    if voice.id == voices.last?.id {
-                                        Task {
-                                            await loadMoreVoices()
-                                        }
-                                    }
+                                    handleVoiceAppearance(voice)
                                 }
                             }
 
@@ -2106,7 +2329,19 @@ private struct VoicesDashboardView: View {
         voices = []
         skip = 0
         canLoadMore = true
+        lastLoadTriggerVoiceID = nil
         await loadMoreVoices()
+    }
+
+    private func handleVoiceAppearance(_ voice: VoicePost) {
+        guard voice.id == voices.last?.id else { return }
+        guard canLoadMore, !isLoading else { return }
+        guard lastLoadTriggerVoiceID != voice.id else { return }
+
+        lastLoadTriggerVoiceID = voice.id
+        Task {
+            await loadMoreVoices()
+        }
     }
 
     private func shareVoice(post: VoicePost) {
@@ -2215,17 +2450,32 @@ private struct VoicesDashboardView: View {
         isLoading = true
         defer { isLoading = false }
 
+        var foundNewVoices = false
+        var attempts = 0
 
-        let (newVoices, serverCount) = await fetchVoices(skip: skip, limit: 20)
-        await cacheImagesForVoices(newVoices)
+        while !foundNewVoices && canLoadMore && attempts < 5 {
+            attempts += 1
+            let (newVoices, serverCount) = await fetchVoices(skip: skip, limit: 20)
 
+            if serverCount < 20 {
+                canLoadMore = false
+            }
 
-        if serverCount < 20 {
-            canLoadMore = false
+            skip += serverCount
+
+            if !newVoices.isEmpty {
+                await cacheImagesForVoices(newVoices)
+                voices.append(contentsOf: newVoices)
+                foundNewVoices = true
+                lastLoadTriggerVoiceID = nil
+            } else if !canLoadMore {
+                break
+            }
         }
 
-        voices.append(contentsOf: newVoices)
-        skip += serverCount
+        if !foundNewVoices {
+            canLoadMore = false
+        }
     }
 
     @MainActor
@@ -2269,7 +2519,6 @@ private struct VoicesDashboardView: View {
 
         guard let bodyData = try? JSONSerialization.data(withJSONObject: requestBody) else { return ([], 0) }
 
-
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -2281,7 +2530,6 @@ private struct VoicesDashboardView: View {
 
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
-
 
             guard let httpResponse = response as? HTTPURLResponse,
                   (200...299).contains(httpResponse.statusCode) else {
@@ -2381,7 +2629,7 @@ private struct VoicesDashboardView: View {
 
     private func messageView(for voice: VoicePost) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(voice.parseMessageSegments()) { segment in
+            ForEach(voice.segments) { segment in
                 if let text = segment.text {
                     Text(markdownText(from: text))
                         .font(.body)
@@ -2463,24 +2711,42 @@ private struct VoicesDashboardView: View {
 
     private func cacheImagesForVoices(_ voices: [VoicePost]) async {
         let allPaths = Set(voices.flatMap { $0.imagePaths() })
-        for path in allPaths {
-            await downloadVoiceImageIfNeeded(path: path)
+        guard !allPaths.isEmpty else { return }
+
+        await withTaskGroup(of: (String, URL?).self) { group in
+            for path in allPaths {
+                group.addTask {
+                    let url = await self.downloadVoiceImageIfNeeded(path: path)
+                    return (path, url)
+                }
+            }
+
+            var newMappings: [String: URL] = [:]
+            for await (path, url) in group {
+                if let url = url {
+                    newMappings[path] = url
+                }
+            }
+
+            if !newMappings.isEmpty {
+                await MainActor.run {
+                    self.localImagePaths.merge(newMappings) { (_, new) in new }
+                }
+            }
         }
     }
 
-    private func downloadVoiceImageIfNeeded(path: String) async {
-        guard let localURL = localFileURL(for: path) else { return }
+    @discardableResult
+    private func downloadVoiceImageIfNeeded(path: String) async -> URL? {
+        guard let localURL = localFileURL(for: path) else { return nil }
 
         if FileManager.default.fileExists(atPath: localURL.path),
            let data = try? Data(contentsOf: localURL),
            UIImage(data: data) != nil {
-            _ = await MainActor.run {
-                localImagePaths[path] = localURL
-            }
-            return
+            return localURL
         }
 
-        guard let remoteURL = resourceURL(for: path) else { return }
+        guard let remoteURL = resourceURL(for: path) else { return nil }
         var request = URLRequest(url: remoteURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         if !authSessionCookie.isEmpty {
             request.setValue("AuthSession=\(authSessionCookie)", forHTTPHeaderField: "Cookie")
@@ -2491,21 +2757,21 @@ private struct VoicesDashboardView: View {
             guard let httpResponse = response as? HTTPURLResponse,
                   (200...299).contains(httpResponse.statusCode),
                   UIImage(data: data) != nil else {
-                return
+                return nil
             }
 
             try data.write(to: localURL, options: .atomic)
-            _ = await MainActor.run {
-                localImagePaths[path] = localURL
-            }
 
             let cacheRequest = URLRequest(url: remoteURL, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 30)
             let cached = CachedURLResponse(response: httpResponse, data: data)
             URLCache.shared.storeCachedResponse(cached, for: cacheRequest)
+
+            return localURL
         } catch {
-            return
+            return nil
         }
     }
+
 
     private func localFileURL(for path: String) -> URL? {
         guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
@@ -2556,10 +2822,6 @@ private struct VoicesDashboardView: View {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .full
         return formatter.localizedString(for: date, relativeTo: Date())
-    }
-
-    private func avatarCircle(for voice: VoicePost) -> some View {
-        VoiceUIHelper.avatarCircle(for: voice)
     }
 
     private func voiceActionBar(for voice: VoicePost) -> some View {
@@ -2613,6 +2875,3000 @@ private struct VoicesDashboardView: View {
         Rectangle()
             .fill(Color.gray.opacity(0.3))
             .frame(width: 1, height: 20)
+    }
+}
+
+
+private struct SurveysDashboardView: View {
+    private enum SurveyTab: String, CaseIterable, Identifiable {
+        case team
+        case imported
+        case pending
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .team: return "Equipo"
+            case .imported: return "Importadas"
+            case .pending: return "Pendientes"
+            }
+        }
+    }
+
+    private enum SurveyStatus {
+        case new
+        case open
+        case finish
+
+        var iconName: String {
+            switch self {
+            case .new: return "Icon_Survey_New"
+            case .open: return "Icon_Survey_Open"
+            case .finish: return "Icon_Survey_Finish"
+            }
+        }
+    }
+
+    private struct SurveyItem: Identifiable {
+        let id: String
+        let tab: SurveyTab
+        let survey: SurveyDocument
+        let submissionSurvey: SurveyDocument
+        let isDownloaded: Bool
+        let title: String
+        let description: String?
+        let metadata: String
+        let status: SurveyStatus
+    }
+
+    private struct SurveyResponseSelection: Identifiable {
+        let id: String
+        let displaySurvey: SurveyDocument
+        let submissionSurvey: SurveyDocument
+        let isDownloaded: Bool
+
+        init(displaySurvey: SurveyDocument, submissionSurvey: SurveyDocument, isDownloaded: Bool) {
+            self.id = displaySurvey.id
+            self.displaySurvey = displaySurvey
+            self.submissionSurvey = submissionSurvey
+            self.isDownloaded = isDownloaded
+        }
+    }
+
+    private struct PendingDraftSelection: Identifiable {
+        let draft: SurveyResponseDraft
+        var id: String { draft.id }
+    }
+
+    let serverHost: String
+    let authSessionCookie: String
+    let selectedTeamId: String
+    let selectedTeamName: String
+    @AppStorage("app_language") private var appLanguage = "en"
+    @AppStorage("remembered_username") private var rememberedUsername = ""
+    @AppStorage("remembered_password") private var rememberedPassword = ""
+    @AppStorage("planet_keys") private var planetKeysData = ""
+    @AppStorage("planet_ai_models") private var planetAIModelsData = ""
+    @AppStorage("ai_consent_accepted") private var aiConsentAccepted = false
+    @AppStorage("survey_translations_enabled") private var surveyTranslationsEnabled = true
+    @State private var selectedTab: SurveyTab = .team
+    @State private var openedSurveyIDs: Set<String> = []
+    @State private var allItems: [SurveyItem] = []
+    @State private var pendingDrafts: [SurveyResponseDraft] = []
+    @State private var downloadedSurveys: [SurveyDownloadedItem] = []
+    @State private var selectedSurveyForResponse: SurveyResponseSelection?
+    @State private var selectedPendingDraft: PendingDraftSelection?
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+
+    private var items: [SurveyItem] {
+        if selectedTab == .pending {
+            return pendingDrafts.map { draft in
+                SurveyItem(
+                    id: draft.id,
+                    tab: .pending,
+                    survey: draft.survey,
+                    submissionSurvey: draft.survey,
+                    isDownloaded: true,
+                    title: draft.survey.name.isEmpty ? "Sin titulo" : draft.survey.name,
+                    description: draft.survey.description?.trimmingCharacters(in: .whitespacesAndNewlines),
+                    metadata: draft.savedAt.formatted(date: .abbreviated, time: .shortened),
+                    status: .open
+                )
+            }
+        }
+        return allItems.filter { $0.tab == selectedTab }
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Encuestas del equipo")
+                    .font(.title2.weight(.semibold))
+                    .foregroundColor(.black)
+
+                Text("Explora las encuestas de tu equipo o las importadas de la comunidad.")
+                    .font(.subheadline)
+                    .foregroundColor(.gray)
+
+                if selectedTeamId.isEmpty {
+                    emptyState(message: "Selecciona un equipo por defecto para consultar encuestas.")
+                } else {
+                    Text(selectedTeamName)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(Color("greenOleLogo"))
+
+                    Picker("Surveys Source", selection: $selectedTab) {
+                        ForEach(SurveyTab.allCases) { tab in
+                            Text(tab.title).tag(tab)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    if isLoading {
+                        Spacer()
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                        Spacer()
+                    } else if let errorMessage {
+                        emptyState(message: errorMessage)
+                    } else if items.isEmpty {
+                        emptyState(message: "No hay encuestas disponibles en esta sección.")
+                    } else {
+                        ScrollView {
+                            let currentItems = items
+
+                            LazyVStack(alignment: .leading, spacing: 12) {
+                                ForEach(currentItems) { item in
+                                    HStack(spacing: 16) {
+                                        ZStack {
+                                            Image(surveyIconName(for: item))
+                                                .renderingMode(.template)
+                                                .resizable()
+                                                .scaledToFit()
+                                                .frame(width: 20, height: 20)
+                                        }
+
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(item.title)
+                                                .font(.headline)
+                                                .foregroundColor(.black)
+                                            if let description = item.description, !description.isEmpty {
+                                                MarkdownPreservingLineBreaksText(
+                                                    text: description,
+                                                    font: .subheadline,
+                                                    color: .gray
+                                                )
+                                            }
+                                            Text(item.metadata)
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundColor(.gray)
+                                        }
+
+                                        Spacer()
+
+                                        if selectedTab != .pending {
+                                            Button {
+                                                if item.isDownloaded {
+                                                    deleteDownloadedSurvey(item)
+                                                } else {
+                                                    downloadSurvey(item)
+                                                }
+                                            } label: {
+                                                ZStack {
+                                                    Image(item.isDownloaded ? "Icon_Action_Delete" : "Icon_Action_Download")
+                                                        .renderingMode(.template)
+                                                        .resizable()
+                                                        .scaledToFit()
+                                                        .frame(width: 20, height: 20)
+                                                }
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                    .padding()
+                                    .background(Color.white)
+                                    .cornerRadius(12)
+                                    .shadow(color: .black.opacity(0.05), radius: 5, x: 0, y: 2)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12)
+                                            .stroke(Color.gray.opacity(0.2), lineWidth: 1)
+                                    )
+                                    .onTapGesture {
+                                        if selectedTab == .pending,
+                                           let draft = pendingDrafts.first(where: { $0.id == item.id }) {
+                                            selectedPendingDraft = PendingDraftSelection(draft: draft)
+                                        } else {
+                                            openedSurveyIDs.insert(item.id)
+                                            selectedSurveyForResponse = SurveyResponseSelection(
+                                                displaySurvey: item.survey,
+                                                submissionSurvey: item.submissionSurvey,
+                                                isDownloaded: item.isDownloaded
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        .refreshable {
+                            await loadSurveys()
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 16)
+            .padding(.bottom, 24)
+
+        }
+        .onAppear {
+            pendingDrafts = SurveyResponseDraftStore.load()
+            downloadedSurveys = SurveyDownloadedStore.load()
+        }
+        .task(id: "\(selectedTeamId)|\(appLanguage)|\(surveyTranslationsEnabled)|\(aiConsentAccepted)") {
+            pendingDrafts = SurveyResponseDraftStore.load()
+            downloadedSurveys = SurveyDownloadedStore.load()
+            await loadSurveys()
+        }
+        .fullScreenCover(item: $selectedSurveyForResponse) { survey in
+            SurveyResponseIntroView(
+                survey: survey.displaySurvey,
+                submissionSurvey: survey.submissionSurvey,
+                shouldSavePendingOnly: survey.isDownloaded,
+                serverHost: serverHost,
+                authSessionCookie: authSessionCookie,
+                selectedTeamId: selectedTeamId,
+                selectedTeamName: selectedTeamName
+            ) {
+                pendingDrafts = SurveyResponseDraftStore.load()
+            }
+        }
+        .fullScreenCover(item: $selectedPendingDraft) { selection in
+            SurveyPendingDraftSummaryView(
+                draft: selection.draft,
+                serverHost: serverHost,
+                authSessionCookie: authSessionCookie
+            ) {
+                pendingDrafts = SurveyResponseDraftStore.load()
+            }
+        }
+    }
+
+    private func surveyIconName(for item: SurveyItem) -> String {
+        if item.status == .finish {
+            return SurveyStatus.finish.iconName
+        }
+
+        if openedSurveyIDs.contains(item.id) || item.status == .open {
+            return SurveyStatus.open.iconName
+        }
+
+        return SurveyStatus.new.iconName
+    }
+
+    private func emptyState(message: String) -> some View {
+        VStack {
+            Spacer()
+            Text(message)
+                .font(.subheadline)
+                .foregroundColor(.gray)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+            Spacer()
+        }
+    }
+
+    private func loadSurveys() async {
+        guard !selectedTeamId.isEmpty else {
+            allItems = []
+            errorMessage = nil
+            isLoading = false
+            return
+        }
+
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+
+        do {
+            let surveys = try await fetchTeamSurveys()
+            let completionCounts = await fetchCompletionCounts(for: surveys)
+            let translatedSurveys = await translateSurveysIfNeeded(surveys)
+            var loadedItems = translatedSurveys.enumerated().map { index, translatedSurvey in
+                let originalSurvey = surveys.indices.contains(index) ? surveys[index] : translatedSurvey
+                return surveyItem(
+                    from: translatedSurvey,
+                    submissionSurvey: originalSurvey,
+                    isDownloaded: downloadedSurveys.contains { $0.id == translatedSurvey.id && $0.teamId == selectedTeamId },
+                    completedCount: completionCounts[translatedSurvey.id] ?? 0
+                )
+            }
+            for downloaded in downloadedSurveys where downloaded.teamId == selectedTeamId {
+                guard !loadedItems.contains(where: { $0.id == downloaded.id }) else { continue }
+                loadedItems.append(surveyItem(
+                    from: downloaded.survey,
+                    submissionSurvey: downloaded.submissionSurvey,
+                    isDownloaded: true,
+                    completedCount: completionCounts[downloaded.id] ?? 0
+                ))
+            }
+            allItems = loadedItems
+            let teamCount = allItems.filter { $0.tab == .team }.count
+            let importedCount = allItems.filter { $0.tab == .imported }.count
+            appLog("[Surveys] Loaded \(surveys.count) surveys. Team: \(teamCount). Imported: \(importedCount). Pending: \(pendingDrafts.count).")
+        } catch {
+            allItems = downloadedSurveys
+                .filter { $0.teamId == selectedTeamId }
+                .map { downloaded in
+                    surveyItem(
+                        from: downloaded.survey,
+                        submissionSurvey: downloaded.submissionSurvey,
+                        isDownloaded: true,
+                        completedCount: 0
+                    )
+                }
+            errorMessage = allItems.isEmpty ? "No se pudieron cargar las encuestas." : nil
+        }
+    }
+
+    private func downloadSurvey(_ item: SurveyItem) {
+        SurveyDownloadedStore.save(SurveyDownloadedItem(
+            survey: item.survey,
+            submissionSurvey: item.submissionSurvey,
+            teamId: selectedTeamId,
+            teamName: selectedTeamName
+        ))
+        downloadedSurveys = SurveyDownloadedStore.load()
+        allItems = allItems.map { existingItem in
+            guard existingItem.id == item.id else { return existingItem }
+            return SurveyItem(
+                id: existingItem.id,
+                tab: existingItem.tab,
+                survey: existingItem.survey,
+                submissionSurvey: existingItem.submissionSurvey,
+                isDownloaded: true,
+                title: existingItem.title,
+                description: existingItem.description,
+                metadata: existingItem.metadata,
+                status: existingItem.status
+            )
+        }
+        appLog("[Surveys] Downloaded survey locally: \(item.id)")
+    }
+
+    private func deleteDownloadedSurvey(_ item: SurveyItem) {
+        SurveyDownloadedStore.remove(id: item.id, teamId: selectedTeamId)
+        downloadedSurveys = SurveyDownloadedStore.load()
+        appLog("[Surveys] Deleted downloaded survey locally: \(item.id)")
+        Task {
+            await loadSurveys()
+        }
+    }
+
+    private func fetchTeamSurveys() async throws -> [SurveyDocument] {
+        let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
+        guard let url = URL(string: "\(baseHost)db/exams/_find") else {
+            throw URLError(.badURL)
+        }
+
+        let payload: [String: Any] = [
+            "selector": [
+                "type": "surveys",
+                "teamId": selectedTeamId,
+                "isArchived": ["$exists": false]
+            ]
+        ]
+        let bodyData = try JSONSerialization.data(withJSONObject: payload)
+        appLog("--- [Surveys] Fetch Team Surveys Request ---")
+        appLog("Endpoint: \(url.absoluteString)")
+        appLog("Payload(JSON):\n\(debugJSONString(from: payload))")
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if !authSessionCookie.isEmpty {
+            request.setValue("AuthSession=\(authSessionCookie)", forHTTPHeaderField: "Cookie")
+        }
+        if !rememberedUsername.isEmpty, !rememberedPassword.isEmpty {
+            let credentials = "\(rememberedUsername):\(rememberedPassword)"
+            if let encoded = credentials.data(using: .utf8)?.base64EncodedString() {
+                request.setValue("Basic \(encoded)", forHTTPHeaderField: "Authorization")
+            }
+        }
+        request.httpBody = bodyData
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
+        appLog("--- [Surveys] Fetch Team Surveys Response ---")
+        appLog("Status: \(statusCode)")
+        appLog("Body(JSON/Text):\n\(debugJSONString(from: data))")
+        guard let httpResponse = response as? HTTPURLResponse else {
+            appLog("[Surveys] Fetch Team Surveys failed: missing HTTP response")
+            throw URLError(.badServerResponse)
+        }
+        guard (200...299).contains(httpResponse.statusCode) else {
+            appLog("[Surveys] Fetch Team Surveys failed: HTTP \(httpResponse.statusCode)")
+            throw URLError(.badServerResponse)
+        }
+
+        do {
+            return try JSONDecoder().decode(SurveyFindResponse.self, from: data).docs
+        } catch {
+            appLog("[Surveys] Fetch Team Surveys decode failed: \(error.localizedDescription)")
+            throw error
+        }
+    }
+
+    private func fetchCompletionCounts(for surveys: [SurveyDocument]) async -> [String: Int] {
+        var counts: [String: Int] = [:]
+        await withTaskGroup(of: (String, Int).self) { group in
+            for survey in surveys {
+                group.addTask {
+                    let count = await fetchCompletionCount(for: survey.id)
+                    return (survey.id, count)
+                }
+            }
+
+            for await (surveyId, count) in group {
+                counts[surveyId] = count
+            }
+        }
+        return counts
+    }
+
+    private func fetchCompletionCount(for surveyId: String) async -> Int {
+        let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
+        guard let url = URL(string: "\(baseHost)db/submissions/_find") else {
+            return 0
+        }
+
+        let payload: [String: Any] = [
+            "selector": [
+                "type": "survey",
+                "status": "complete",
+                "team._id": selectedTeamId,
+                "$or": [
+                    ["parentId": surveyId],
+                    ["parentId": ["$regex": "^\(surveyId)@"]]
+                ]
+            ],
+            "limit": 50000,
+            "fields": ["_id", "parentId"]
+        ]
+
+        do {
+            let bodyData = try JSONSerialization.data(withJSONObject: payload)
+            appLog("--- [Surveys] Fetch Completion Count Request ---")
+            appLog("Survey ID: \(surveyId)")
+            appLog("Endpoint: \(url.absoluteString)")
+            appLog("Payload(JSON):\n\(debugJSONString(from: payload))")
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            if !authSessionCookie.isEmpty {
+                request.setValue("AuthSession=\(authSessionCookie)", forHTTPHeaderField: "Cookie")
+            }
+            if !rememberedUsername.isEmpty, !rememberedPassword.isEmpty {
+                let credentials = "\(rememberedUsername):\(rememberedPassword)"
+                if let encoded = credentials.data(using: .utf8)?.base64EncodedString() {
+                    request.setValue("Basic \(encoded)", forHTTPHeaderField: "Authorization")
+                }
+            }
+            request.httpBody = bodyData
+
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
+            appLog("--- [Surveys] Fetch Completion Count Response ---")
+            appLog("Survey ID: \(surveyId)")
+            appLog("Status: \(statusCode)")
+            appLog("Body(JSON/Text):\n\(debugJSONString(from: data))")
+            guard let httpResponse = response as? HTTPURLResponse,
+                  (200...299).contains(httpResponse.statusCode) else {
+                appLog("[Surveys] Fetch Completion Count failed for \(surveyId): HTTP \(statusCode)")
+                return 0
+            }
+
+            do {
+                return try JSONDecoder().decode(SurveySubmissionsFindResponse.self, from: data).docs.count
+            } catch {
+                appLog("[Surveys] Fetch Completion Count decode failed for \(surveyId): \(error.localizedDescription)")
+                return 0
+            }
+        } catch {
+            appLog("[Surveys] Fetch Completion Count request failed for \(surveyId): \(error.localizedDescription)")
+            return 0
+        }
+    }
+
+    private func debugJSONString(from object: Any) -> String {
+        guard JSONSerialization.isValidJSONObject(object),
+              let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
+              let text = String(data: data, encoding: .utf8) else {
+            return "{}"
+        }
+        return text
+    }
+
+    private func debugJSONString(from data: Data) -> String {
+        guard let object = try? JSONSerialization.jsonObject(with: data),
+              JSONSerialization.isValidJSONObject(object),
+              let pretty = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
+              let text = String(data: pretty, encoding: .utf8) else {
+            return String(data: data, encoding: .utf8) ?? "<non-utf8-response>"
+        }
+        return text
+    }
+
+    private func surveyItem(from survey: SurveyDocument, submissionSurvey: SurveyDocument, isDownloaded: Bool, completedCount: Int) -> SurveyItem {
+        let sourceSurveyId = survey.sourceSurveyId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let tab: SurveyTab = sourceSurveyId.isEmpty ? .team : .imported
+        let questionKey = survey.questions.count == 1 ? "survey_question_count_singular" : "survey_question_count_plural"
+        let completedKey = completedCount == 1 ? "survey_completed_count_singular" : "survey_completed_count_plural"
+        let questionText = String(format: NSLocalizedString(questionKey, comment: ""), survey.questions.count)
+        let completedText = String(format: NSLocalizedString(completedKey, comment: ""), completedCount)
+        let description = survey.description?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let downloadedText = isDownloaded ? " · \(NSLocalizedString("survey_downloaded_badge", comment: ""))" : ""
+
+        return SurveyItem(
+            id: survey.id,
+            tab: tab,
+            survey: survey,
+            submissionSurvey: submissionSurvey,
+            isDownloaded: isDownloaded,
+            title: survey.name.isEmpty ? "Sin titulo" : survey.name,
+            description: description?.isEmpty == true ? nil : description,
+            metadata: "\(questionText) · \(completedText)\(downloadedText)",
+            status: .new
+        )
+    }
+
+    private func translateSurveysIfNeeded(_ surveys: [SurveyDocument]) async -> [SurveyDocument] {
+        guard surveyTranslationsEnabled,
+              aiConsentAccepted,
+              let openAIKey = openAIKey,
+              !openAIKey.isEmpty else {
+            return surveys
+        }
+
+        var translated: [SurveyDocument] = []
+        for survey in surveys {
+            if survey.languageCode?.lowercased() == appLanguage.lowercased() {
+                translated.append(survey)
+                continue
+            }
+
+            if let cachedSurvey = cachedTranslation(for: survey) {
+                translated.append(cachedSurvey.mergingSurveyStructure(from: survey))
+                continue
+            }
+
+            let translatedSurvey = await translateSurvey(survey, apiKey: openAIKey)
+            let structuredTranslatedSurvey = translatedSurvey.mergingSurveyStructure(from: survey)
+            saveCachedTranslation(structuredTranslatedSurvey, for: survey)
+            translated.append(structuredTranslatedSurvey)
+        }
+        return translated
+    }
+
+    private func translateSurvey(_ survey: SurveyDocument, apiKey: String) async -> SurveyDocument {
+        async let name = translateText(survey.name, apiKey: apiKey)
+        async let description = translateOptionalText(survey.description, apiKey: apiKey)
+        let translatedQuestions = await translateQuestions(survey.questions, apiKey: apiKey)
+
+        return await SurveyDocument(
+            id: survey.id,
+            rev: survey.rev,
+            name: name,
+            description: description,
+            teamId: survey.teamId,
+            sourceSurveyId: survey.sourceSurveyId,
+            courseId: survey.courseId,
+            passingPercentage: survey.passingPercentage,
+            teamShareAllowed: survey.teamShareAllowed,
+            createdDate: survey.createdDate,
+            languageCode: appLanguage,
+            questions: translatedQuestions,
+            wasTranslatedWithAI: true
+        )
+    }
+
+    private func translateQuestions(_ questions: [SurveyQuestion], apiKey: String) async -> [SurveyQuestion] {
+        var translated: [SurveyQuestion] = []
+        for question in questions {
+            let body = await translateText(question.body, apiKey: apiKey)
+            var choices: [SurveyQuestionChoice] = []
+            for choice in question.choices {
+                choices.append(SurveyQuestionChoice(
+                    id: choice.id,
+                    text: await translateText(choice.text, apiKey: apiKey),
+                    isOther: choice.isOther
+                ))
+            }
+            translated.append(SurveyQuestion(
+                id: question.id,
+                body: body,
+                type: question.type,
+                choices: choices,
+                correctChoice: question.correctChoice,
+                hasOtherOption: question.hasOtherOption,
+                scaleMax: question.scaleMax,
+                marks: question.marks,
+                isExam: question.isExam,
+                isOptionalSurveyQuestion: question.isOptionalSurveyQuestion
+            ))
+        }
+        return translated
+    }
+
+    private func translateOptionalText(_ text: String?, apiKey: String) async -> String? {
+        guard let text else { return nil }
+        return await translateText(text, apiKey: apiKey)
+    }
+
+    private func translateText(_ text: String, apiKey: String) async -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return text }
+        guard let url = URL(string: "https://api.openai.com/v1/chat/completions") else { return text }
+
+        let prompt = """
+        Translate the following survey text to \(appLanguage).
+        Preserve the original meaning, especially for yes/no style answers and negations.
+        Respond with only the translated text and nothing else. If the text is already in \(appLanguage), return it unchanged.
+        """
+        let payload = OpenAIChatCompletionRequest(
+            model: openAIModel,
+            messages: [
+                OpenAIChatCompletionRequest.Message(role: "system", content: prompt),
+                OpenAIChatCompletionRequest.Message(role: "user", content: text)
+            ],
+            temperature: 0.2
+        )
+
+        do {
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+            request.httpBody = try JSONEncoder().encode(payload)
+
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse,
+                  (200...299).contains(httpResponse.statusCode),
+                  let content = try JSONDecoder().decode(OpenAIChatCompletionResponse.self, from: data).choices.first?.message.content,
+                  !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return text
+            }
+            return content.trimmingCharacters(in: .whitespacesAndNewlines)
+        } catch {
+            return text
+        }
+    }
+
+    private var openAIKey: String? {
+        guard let data = planetKeysData.data(using: .utf8),
+              let keys = try? JSONDecoder().decode(StoredPlanetKeys.self, from: data) else {
+            return nil
+        }
+        return keys.openai?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var openAIModel: String {
+        guard let data = planetAIModelsData.data(using: .utf8),
+              let models = try? JSONDecoder().decode(StoredPlanetAIModels.self, from: data),
+              let model = models.openai?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !model.isEmpty else {
+            return "gpt-3.5-turbo"
+        }
+        return model
+    }
+
+    private func cachedTranslation(for survey: SurveyDocument) -> SurveyDocument? {
+        guard let data = UserDefaults.standard.data(forKey: translationCacheKey(for: survey)) else {
+            return nil
+        }
+        return try? JSONDecoder().decode(SurveyDocument.self, from: data)
+    }
+
+    private func saveCachedTranslation(_ translatedSurvey: SurveyDocument, for originalSurvey: SurveyDocument) {
+        guard let data = try? JSONEncoder().encode(translatedSurvey) else { return }
+        UserDefaults.standard.set(data, forKey: translationCacheKey(for: originalSurvey))
+    }
+
+    private func translationCacheKey(for survey: SurveyDocument) -> String {
+        let revisionKey = survey.rev ?? survey.createdDate ?? "unversioned"
+        return "survey_translation.\(appLanguage).\(survey.id).\(revisionKey)"
+    }
+}
+
+private struct SurveyResponseIntroView: View {
+    private enum RespondentGender: String, CaseIterable, Identifiable {
+        case male
+        case female
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .male: return "survey_response_gender_male"
+            case .female: return "survey_response_gender_female"
+            }
+        }
+    }
+
+    let survey: SurveyDocument
+    let submissionSurvey: SurveyDocument
+    let shouldSavePendingOnly: Bool
+    let serverHost: String
+    let authSessionCookie: String
+    let selectedTeamId: String
+    let selectedTeamName: String
+    let onDraftSaved: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("app_language") private var appLanguage = "en"
+    @AppStorage("remembered_username") private var rememberedUsername = ""
+    @AppStorage("remembered_password") private var rememberedPassword = ""
+    @AppStorage("profile_display_name") private var profileDisplayName = ""
+    @AppStorage("planet_code") private var planetCode = ""
+    @AppStorage("planet_parent_code") private var planetParentCode = ""
+    @State private var selectedGender: RespondentGender?
+    @State private var birthYear = ""
+    @State private var includeAdditionalDetails = false
+    @State private var currentStep = 1
+    @State private var firstName = ""
+    @State private var middleName = ""
+    @State private var lastName = ""
+    @State private var respondentBirthDate = Date()
+    @State private var hasRespondentBirthDate = false
+    @State private var respondentEmail = ""
+    @State private var respondentPhoneNumber = ""
+    @State private var selectedRespondentLanguage = ""
+    @State private var selectedRespondentLevel = ""
+    @State private var showEmailValidationError = false
+    @State private var textAnswers: [String: String] = [:]
+    @State private var selectedSingleChoices: [String: SurveyQuestionChoice] = [:]
+    @State private var selectedMultipleChoiceIDs: [String: Set<String>] = [:]
+    @State private var otherChoiceTexts: [String: String] = [:]
+    @State private var ratingAnswers: [String: Int] = [:]
+    @State private var questionValidationErrors: [String: String] = [:]
+    @State private var isSubmitting = false
+    @State private var showDraftSavedAlert = false
+    @State private var draftSavedMessageKey = "survey_response_saved_pending"
+
+    private var totalSteps: Int {
+        max(survey.questions.count + 1 + (includeAdditionalDetails ? 4 : 0), 1)
+    }
+
+    private var additionalDetailsSteps: Int {
+        includeAdditionalDetails ? 4 : 0
+    }
+
+    private var firstQuestionStep: Int {
+        2 + additionalDetailsSteps
+    }
+
+    private var localizedStepText: String {
+        String(
+            format: localizedText("survey_response_step_format"),
+            locale: Locale(identifier: appLanguage),
+            currentStep,
+            totalSteps
+        )
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    surveyIntro
+                    progressSection
+                    currentStepContent
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 22)
+                .padding(.top, 22)
+                .padding(.bottom, 28)
+            }
+
+            footer
+        }
+        .background(Color.white.ignoresSafeArea())
+        .onChange(of: includeAdditionalDetails) { _, isEnabled in
+            if !isEnabled, currentStep > 1 {
+                currentStep = 1
+            }
+        }
+        .alert(LocalizedStringKey("survey_response_pending_title"), isPresented: $showDraftSavedAlert) {
+            Button(LocalizedStringKey("ok")) {
+                dismiss()
+            }
+        } message: {
+            Text(LocalizedStringKey(draftSavedMessageKey))
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "arrow.left")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundColor(.black)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        .background(Color(white: 0.96))
+    }
+
+    private var surveyIntro: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(survey.name.isEmpty ? localizedText("survey_response_untitled") : survey.name)
+                .font(.system(size: 28, weight: .bold))
+                .foregroundColor(.black)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if currentStep == 1,
+               let description = survey.description?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !description.isEmpty {
+                MarkdownPreservingLineBreaksText(
+                    text: description,
+                    font: .system(size: 19),
+                    color: .black
+                )
+            }
+
+            if survey.wasTranslatedWithAI {
+                Text(LocalizedStringKey("survey_response_translated_notice"))
+                    .font(.system(size: 16))
+                    .foregroundColor(.black)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var progressSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(localizedStepText)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundColor(.black)
+
+            ProgressView(value: Double(currentStep), total: Double(totalSteps))
+                .tint(Color("button_primary"))
+        }
+    }
+
+    @ViewBuilder
+    private var currentStepContent: some View {
+        if let question = questionForCurrentStep {
+            surveyQuestionSection(question)
+        } else if includeAdditionalDetails {
+            switch currentStep {
+            case 2:
+                respondentNameSection
+            case 3:
+                respondentBirthDateSection
+            case 4:
+                respondentContactSection
+            case 5:
+                respondentLanguageLevelSection
+            default:
+                respondentSection
+            }
+        } else {
+            if let question = questionForCurrentStep {
+                surveyQuestionSection(question)
+            } else {
+                respondentSection
+            }
+        }
+    }
+
+    private var respondentSection: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            Text(LocalizedStringKey("survey_response_basic_data_title"))
+                .font(.system(size: 23, weight: .bold))
+                .foregroundColor(.black)
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text(LocalizedStringKey("survey_response_gender_prompt"))
+                    .font(.system(size: 19))
+                    .foregroundColor(.black.opacity(0.78))
+
+                VStack(alignment: .leading, spacing: 16) {
+                    ForEach(RespondentGender.allCases) { gender in
+                        genderOption(gender)
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                TextField(LocalizedStringKey("survey_response_birth_year"), text: $birthYear)
+                    .font(.system(size: 24))
+                    .foregroundColor(.black)
+                    .keyboardType(.numberPad)
+                    .onChange(of: birthYear) { _, newValue in
+                        birthYear = String(newValue.prefix(4).filter(\.isNumber))
+                    }
+
+                Rectangle()
+                    .fill(Color.black.opacity(0.65))
+                    .frame(height: 1)
+            }
+
+            Button {
+                includeAdditionalDetails.toggle()
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: includeAdditionalDetails ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 25))
+                        .foregroundColor(includeAdditionalDetails ? Color("button_primary") : Color.black.opacity(0.75))
+
+                    Text(LocalizedStringKey("survey_response_additional_details"))
+                        .font(.system(size: 19))
+                        .foregroundColor(.black)
+                }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var respondentNameSection: some View {
+        VStack(alignment: .leading, spacing: 32) {
+            Text(LocalizedStringKey("survey_response_name_title"))
+                .font(.system(size: 23, weight: .bold))
+                .foregroundColor(.black)
+
+            VStack(alignment: .leading, spacing: 26) {
+                underlinedTextField("survey_response_first_name", text: $firstName)
+                underlinedTextField("survey_response_middle_name", text: $middleName)
+                underlinedTextField("survey_response_last_name", text: $lastName)
+            }
+        }
+    }
+
+    private var respondentBirthDateSection: some View {
+        VStack(alignment: .leading, spacing: 32) {
+            Text(LocalizedStringKey("survey_response_birth_date_title"))
+                .font(.system(size: 23, weight: .bold))
+                .foregroundColor(.black)
+
+            DatePicker(
+                LocalizedStringKey("survey_response_birth_date"),
+                selection: $respondentBirthDate,
+                displayedComponents: .date
+            )
+            .datePickerStyle(.compact)
+            .font(.system(size: 24))
+            .tint(Color("button_primary"))
+            .onChange(of: respondentBirthDate) { _, _ in
+                hasRespondentBirthDate = true
+            }
+        }
+    }
+
+    private var respondentContactSection: some View {
+        VStack(alignment: .leading, spacing: 32) {
+            Text(LocalizedStringKey("survey_response_contact_title"))
+                .font(.system(size: 23, weight: .bold))
+                .foregroundColor(.black)
+
+            VStack(alignment: .leading, spacing: 26) {
+                VStack(alignment: .leading, spacing: 8) {
+                    underlinedTextField("survey_response_email", text: $respondentEmail)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onChange(of: respondentEmail) { _, _ in
+                            showEmailValidationError = false
+                        }
+
+                    if showEmailValidationError {
+                        Text(LocalizedStringKey("survey_response_email_invalid"))
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.red)
+                    }
+                }
+
+                underlinedTextField("survey_response_phone_number", text: $respondentPhoneNumber)
+                    .keyboardType(.numberPad)
+                    .onChange(of: respondentPhoneNumber) { _, newValue in
+                        respondentPhoneNumber = newValue.filter(\.isNumber)
+                    }
+            }
+        }
+    }
+
+    private var respondentLanguageLevelSection: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            Text(LocalizedStringKey("survey_response_language_level_title"))
+                .font(.system(size: 23, weight: .bold))
+                .foregroundColor(.black)
+
+            VStack(alignment: .leading, spacing: 26) {
+                dropdownField(
+                    placeholderKey: "survey_response_language_optional",
+                    selectedText: selectedLanguageDisplayName,
+                    options: availableLanguages
+                ) { option in
+                    selectedRespondentLanguage = option.value
+                    selectedRespondentLevel = ""
+                }
+
+                dropdownField(
+                    placeholderKey: "survey_response_level_optional",
+                    selectedText: selectedLevelDisplayName,
+                    options: availableLevels
+                ) { option in
+                    selectedRespondentLevel = option.value
+                }
+            }
+        }
+    }
+
+    private func dropdownField(
+        placeholderKey: String,
+        selectedText: String?,
+        options: [(displayName: String, value: String)],
+        onSelect: @escaping ((displayName: String, value: String)) -> Void
+    ) -> some View {
+        Menu {
+            ForEach(options, id: \.value) { option in
+                Button(option.displayName) {
+                    onSelect(option)
+                }
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(selectedText?.isEmpty == false ? selectedText ?? "" : localizedText(placeholderKey))
+                    .font(.system(size: selectedText?.isEmpty == false ? 24 : 18))
+                    .foregroundColor(selectedText?.isEmpty == false ? .black : Color("button_primary"))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Rectangle()
+                    .fill(Color.black.opacity(0.65))
+                    .frame(height: 1)
+            }
+        }
+    }
+
+    private func surveyQuestionSection(_ question: SurveyQuestion) -> some View {
+        VStack(alignment: .leading, spacing: 24) {
+            Text(question.body)
+                .font(.system(size: 23, weight: .bold))
+                .foregroundColor(.black)
+                .fixedSize(horizontal: false, vertical: true)
+
+            questionInput(for: question)
+        }
+    }
+
+    @ViewBuilder
+    private func questionInput(for question: SurveyQuestion) -> some View {
+        let key = question.storageKey
+        switch question.normalizedType {
+        case "textarea":
+            TextEditor(text: binding(for: key, in: $textAnswers))
+                .font(.system(size: 20))
+                .foregroundColor(.black)
+                .frame(minHeight: 150)
+                .padding(8)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color.black.opacity(0.35), lineWidth: 1)
+                )
+        case "select":
+            singleChoiceInput(question, key: key)
+        case "selectmultiple":
+            multipleChoiceInput(question, key: key)
+        case "ratingscale":
+            ratingScaleInput(question, key: key)
+        default:
+            underlinedRawTextField(
+                localizedText("survey_response_text_answer"),
+                text: binding(for: key, in: $textAnswers)
+            )
+        }
+    }
+
+    private func singleChoiceInput(_ question: SurveyQuestion, key: String) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ForEach(question.allChoices) { choice in
+                Button {
+                    selectedSingleChoices[key] = choice
+                    questionValidationErrors[key] = nil
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: selectedSingleChoices[key]?.id == choice.id ? "largecircle.fill.circle" : "circle")
+                            .font(.system(size: 25))
+                            .foregroundColor(selectedSingleChoices[key]?.id == choice.id ? Color("button_primary") : Color.black.opacity(0.72))
+
+                        Text(choice.isOther ? localizedText("survey_response_other_option") : choice.text)
+                            .font(.system(size: 19))
+                            .foregroundColor(.black)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+
+            if selectedSingleChoices[key]?.isOther == true {
+                underlinedRawTextField(
+                    localizedText("survey_response_other_answer"),
+                    text: binding(for: key, in: $otherChoiceTexts)
+                )
+            }
+
+            questionValidationMessage(for: key)
+        }
+    }
+
+    private func multipleChoiceInput(_ question: SurveyQuestion, key: String) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ForEach(question.allChoices) { choice in
+                Button {
+                    var selectedIDs = selectedMultipleChoiceIDs[key, default: []]
+                    if selectedIDs.contains(choice.id) {
+                        selectedIDs.remove(choice.id)
+                    } else {
+                        selectedIDs.insert(choice.id)
+                    }
+                    selectedMultipleChoiceIDs[key] = selectedIDs
+                    questionValidationErrors[key] = nil
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: selectedMultipleChoiceIDs[key, default: []].contains(choice.id) ? "checkmark.square.fill" : "square")
+                            .font(.system(size: 25))
+                            .foregroundColor(selectedMultipleChoiceIDs[key, default: []].contains(choice.id) ? Color("button_primary") : Color.black.opacity(0.72))
+
+                        Text(choice.isOther ? localizedText("survey_response_other_option") : choice.text)
+                            .font(.system(size: 19))
+                            .foregroundColor(.black)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+
+            if selectedMultipleContainsOther(question, key: key) {
+                underlinedRawTextField(
+                    localizedText("survey_response_other_answer"),
+                    text: binding(for: key, in: $otherChoiceTexts)
+                )
+            }
+
+            questionValidationMessage(for: key)
+        }
+    }
+
+    @ViewBuilder
+    private func questionValidationMessage(for key: String) -> some View {
+        if let messageKey = questionValidationErrors[key] {
+            Text(LocalizedStringKey(messageKey))
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(.red)
+        }
+    }
+
+    private func ratingScaleInput(_ question: SurveyQuestion, key: String) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            let value = ratingAnswers[key, default: 0]
+            Text(value == 0 ? localizedText("survey_response_no_rating") : "\(value)")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundColor(value == 0 ? .gray : Color("button_primary"))
+
+            Slider(
+                value: Binding(
+                    get: { Double(ratingAnswers[key, default: 0]) },
+                    set: { ratingAnswers[key] = Int($0.rounded()) }
+                ),
+                in: 0...Double(question.scaleMax ?? 5),
+                step: 1
+            )
+            .tint(Color("button_primary"))
+        }
+    }
+
+    private func selectedMultipleContainsOther(_ question: SurveyQuestion, key: String) -> Bool {
+        let selectedIDs = selectedMultipleChoiceIDs[key, default: []]
+        return question.allChoices.contains { choice in
+            selectedIDs.contains(choice.id) && choice.isOther
+        }
+    }
+
+    private func underlinedRawTextField(_ placeholder: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField(placeholder, text: text)
+                .font(.system(size: 24))
+                .foregroundColor(.black)
+
+            Rectangle()
+                .fill(Color.black.opacity(0.65))
+                .frame(height: 1)
+        }
+    }
+
+    private func underlinedTextField(_ key: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField(LocalizedStringKey(key), text: text)
+                .font(.system(size: 24))
+                .foregroundColor(.black)
+                .textInputAutocapitalization(.words)
+
+            Rectangle()
+                .fill(Color.black.opacity(0.65))
+                .frame(height: 1)
+        }
+    }
+
+    private func genderOption(_ gender: RespondentGender) -> some View {
+        Button {
+            selectedGender = selectedGender == gender ? nil : gender
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: selectedGender == gender ? "largecircle.fill.circle" : "circle")
+                    .font(.system(size: 27))
+                    .foregroundColor(selectedGender == gender ? Color("button_primary") : Color.black.opacity(0.72))
+
+                Text(LocalizedStringKey(gender.title))
+                    .font(.system(size: 19))
+                    .foregroundColor(.black)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 12) {
+            Button {
+                moveToPreviousStep()
+            } label: {
+                Text(LocalizedStringKey("survey_response_previous"))
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundColor(currentStep == 1 ? .gray : .white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 56)
+                    .background(currentStep == 1 ? Color.gray.opacity(0.22) : Color("button_primary"))
+                    .clipShape(Capsule())
+            }
+            .disabled(currentStep == 1)
+
+            Button {
+                if isLastStep {
+                    Task { await submitOrSaveDraft() }
+                } else {
+                    moveToNextStep()
+                }
+            } label: {
+                Group {
+                    if isSubmitting {
+                        ProgressView()
+                            .tint(.white)
+                    } else {
+                        Text(LocalizedStringKey(isLastStep ? "survey_response_submit" : "survey_response_next"))
+                            .font(.system(size: 18, weight: .semibold))
+                    }
+                }
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 56)
+                .background(Color("button_primary"))
+                .clipShape(Capsule())
+            }
+            .disabled(isSubmitting)
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 14)
+        .padding(.bottom, 28)
+        .background(Color.white)
+    }
+
+    private var isLastStep: Bool {
+        currentStep >= totalSteps
+    }
+
+    private func moveToPreviousStep() {
+        guard currentStep > 1 else { return }
+        currentStep -= 1
+    }
+
+    private func moveToNextStep() {
+        if currentStep == 1, includeAdditionalDetails {
+            currentStep = 2
+            return
+        }
+
+        if currentStep == 4, !isEmailValidIfPresent {
+            showEmailValidationError = true
+            return
+        }
+
+        if let question = questionForCurrentStep, !validateQuestionAnswer(question) {
+            return
+        }
+
+        if currentStep < totalSteps {
+            currentStep += 1
+        }
+    }
+
+    private var questionForCurrentStep: SurveyQuestion? {
+        let index = currentStep - firstQuestionStep
+        guard survey.questions.indices.contains(index) else { return nil }
+        return survey.questions[index]
+    }
+
+    private func binding(for key: String, in dictionary: Binding<[String: String]>) -> Binding<String> {
+        Binding(
+            get: { dictionary.wrappedValue[key, default: ""] },
+            set: {
+                dictionary.wrappedValue[key] = $0
+                questionValidationErrors[key] = nil
+            }
+        )
+    }
+
+    private func validateQuestionAnswer(_ question: SurveyQuestion) -> Bool {
+        let key = question.storageKey
+        questionValidationErrors[key] = nil
+
+        switch question.normalizedType {
+        case "textarea", "input":
+            if !question.isOptionalSurveyQuestion,
+               textAnswers[key, default: ""].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                questionValidationErrors[key] = "survey_response_answer_required"
+                return false
+            }
+        case "select":
+            guard let selectedChoice = selectedSingleChoices[key] else {
+                if question.isOptionalSurveyQuestion {
+                    return true
+                }
+                questionValidationErrors[key] = "survey_response_select_required"
+                return false
+            }
+            if selectedChoice.isOther, otherChoiceTexts[key, default: ""].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                questionValidationErrors[key] = "survey_response_other_required"
+                return false
+            }
+        case "selectmultiple":
+            let answerChoices = selectedMultipleChoices(for: question)
+            guard !answerChoices.isEmpty else {
+                if question.isOptionalSurveyQuestion {
+                    return true
+                }
+                questionValidationErrors[key] = "survey_response_select_required"
+                return false
+            }
+            if selectedMultipleContainsOther(question, key: key),
+               otherChoiceTexts[key, default: ""].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                questionValidationErrors[key] = "survey_response_other_required"
+                return false
+            }
+        case "ratingscale":
+            if !question.isOptionalSurveyQuestion, ratingAnswers[key, default: 0] == 0 {
+                questionValidationErrors[key] = "survey_response_answer_required"
+                return false
+            }
+        default:
+            if !question.isOptionalSurveyQuestion,
+               textAnswers[key, default: ""].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                questionValidationErrors[key] = "survey_response_answer_required"
+                return false
+            }
+        }
+
+        _ = surveyAnswerPayload(for: question, submissionQuestion: nil)
+        return true
+    }
+
+    private func validateAllRequiredQuestions() -> Bool {
+        for question in survey.questions {
+            if !validateQuestionAnswer(question) {
+                currentStep = step(for: question)
+                return false
+            }
+        }
+        return true
+    }
+
+    private func step(for question: SurveyQuestion) -> Int {
+        guard let index = survey.questions.firstIndex(where: { $0.storageKey == question.storageKey }) else {
+            return currentStep
+        }
+        return firstQuestionStep + index
+    }
+
+    @MainActor
+    private func submitOrSaveDraft() async {
+        if let question = questionForCurrentStep, !validateQuestionAnswer(question) {
+            return
+        }
+        guard validateAllRequiredQuestions() else { return }
+
+        isSubmitting = true
+        let answerPayloads = survey.questions.enumerated().map { index, question in
+            surveyAnswerPayload(for: question, submissionQuestion: submissionQuestion(at: index))
+        }
+        if shouldSavePendingOnly {
+            savePendingDraft(answers: answerPayloads, canReachServer: await canReachConfiguredServer())
+            isSubmitting = false
+            draftSavedMessageKey = "survey_response_saved_pending"
+            showDraftSavedAlert = true
+            return
+        }
+        let didSubmit = await submitSurvey(answers: answerPayloads)
+        isSubmitting = false
+
+        if didSubmit {
+            draftSavedMessageKey = "survey_response_submitted"
+            showDraftSavedAlert = true
+        } else {
+            savePendingDraft(answers: answerPayloads, canReachServer: await canReachConfiguredServer())
+            draftSavedMessageKey = "survey_response_saved_offline"
+            showDraftSavedAlert = true
+        }
+    }
+
+    private func submitSurvey(answers: [SurveyAnswerPayload]) async -> Bool {
+        if hasAuthenticatedSubmissionContext {
+            return await submitAuthenticatedSurvey(answers: answers)
+        }
+        return await submitPublicSurvey(answers: answers)
+    }
+
+    private var hasAuthenticatedSubmissionContext: Bool {
+        !rememberedUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !authSessionCookie.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func submitAuthenticatedSurvey(answers: [SurveyAnswerPayload]) async -> Bool {
+        let existingSubmission = await fetchExistingSubmissionIfNeeded()
+        let payload = authenticatedSubmissionPayload(answers: answers, existingSubmission: existingSubmission)
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: payload, options: []) else {
+            return false
+        }
+
+        let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
+        guard let url = URL(string: "\(baseHost)db/submissions") else { return false }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        addAuthenticationHeaders(to: &request)
+        request.httpBody = bodyData
+
+        appLog("--- [Surveys] Submit Authenticated Survey Request ---")
+        appLog("Endpoint: POST \(url.absoluteString)")
+        appLog("Body(JSON):\n\(debugJSONString(from: payload))")
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
+            appLog("--- [Surveys] Submit Authenticated Survey Response ---")
+            appLog("Status: \(statusCode)")
+            appLog("Body(JSON/Text):\n\(debugJSONString(from: data))")
+            guard let httpResponse = response as? HTTPURLResponse else { return false }
+            return (200...299).contains(httpResponse.statusCode)
+        } catch {
+            appLog("[Surveys] Submit Authenticated Survey failed: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    private func submitPublicSurvey(answers: [SurveyAnswerPayload]) async -> Bool {
+        let payload: [String: Any] = [
+            "answers": answers.compactMap { jsonObject(from: $0.value) }
+        ]
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: payload, options: []) else {
+            return false
+        }
+
+        let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
+        guard let url = URL(string: "\(baseHost)api/public/surveys/\(selectedTeamId)/\(survey.id)/submissions") else { return false }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = bodyData
+
+        appLog("--- [Surveys] Submit Public Survey Request ---")
+        appLog("Endpoint: POST \(url.absoluteString)")
+        appLog("Body(JSON):\n\(debugJSONString(from: payload))")
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
+            appLog("--- [Surveys] Submit Public Survey Response ---")
+            appLog("Status: \(statusCode)")
+            appLog("Body(JSON/Text):\n\(debugJSONString(from: data))")
+            guard let httpResponse = response as? HTTPURLResponse else { return false }
+            return (200...299).contains(httpResponse.statusCode)
+        } catch {
+            appLog("[Surveys] Submit Public Survey failed: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    private func fetchExistingSubmissionIfNeeded() async -> SurveySubmissionSummary? {
+        guard let courseId = submissionSurvey.courseId?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !courseId.isEmpty else {
+            return nil
+        }
+
+        let parentId = "\(submissionSurvey.id)@\(courseId)"
+        let submissionType = submissionSurvey.isExam ? "exam" : "survey"
+        let selector: [String: Any]
+        if submissionSurvey.isExam {
+            selector = [
+                "type": submissionType,
+                "parentId": parentId,
+                "user._id": NSNull(),
+                "user.name": submissionUsername,
+                "parent._rev": submissionSurvey.rev ?? NSNull()
+            ]
+        } else {
+            selector = [
+                "type": submissionType,
+                "parentId": parentId,
+                "user._id": couchUserId,
+                "user.name": NSNull(),
+                "parent._rev": NSNull()
+            ]
+        }
+        let payload: [String: Any] = [
+            "selector": selector,
+            "limit": 1
+        ]
+
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: payload, options: []) else { return nil }
+        let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
+        guard let url = URL(string: "\(baseHost)db/submissions/_find") else { return nil }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        addAuthenticationHeaders(to: &request)
+        request.httpBody = bodyData
+
+        appLog("--- [Surveys] Find Existing Submission Request ---")
+        appLog("Endpoint: POST \(url.absoluteString)")
+        appLog("Body(JSON):\n\(debugJSONString(from: payload))")
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
+            appLog("--- [Surveys] Find Existing Submission Response ---")
+            appLog("Status: \(statusCode)")
+            appLog("Body(JSON/Text):\n\(debugJSONString(from: data))")
+            guard let httpResponse = response as? HTTPURLResponse,
+                  (200...299).contains(httpResponse.statusCode) else {
+                return nil
+            }
+            return try? JSONDecoder().decode(SurveySubmissionsFindResponse.self, from: data).docs.first
+        } catch {
+            appLog("[Surveys] Find Existing Submission failed: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    private func authenticatedSubmissionPayload(answers: [SurveyAnswerPayload], existingSubmission: SurveySubmissionSummary?) -> [String: Any] {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let parentId = submissionSurvey.courseId?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            ? "\(submissionSurvey.id)@\(submissionSurvey.courseId ?? "")"
+            : submissionSurvey.id
+        let submissionType = submissionSurvey.isExam ? "exam" : "survey"
+
+        var payload: [String: Any] = [
+            "type": submissionType,
+            "parentId": parentId,
+            "parent": surveyParentPayload(),
+            "user": surveyUserPayload(),
+            "team": [
+                "_id": selectedTeamId,
+                "name": selectedTeamName,
+                "type": "local"
+            ],
+            "answers": answers.compactMap { jsonObject(from: $0) },
+            "grade": answers.reduce(0) { $0 + $1.grade },
+            "status": "complete",
+            "startTime": now,
+            "lastUpdateTime": now,
+            "source": planetCode,
+            "parentCode": planetParentCode,
+            "deviceName": UIDevice.current.model,
+            "customDeviceName": UIDevice.current.name
+        ]
+        if let id = existingSubmission?.id, !id.isEmpty {
+            payload["_id"] = id
+        }
+        if let rev = existingSubmission?.rev, !rev.isEmpty {
+            payload["_rev"] = rev
+        }
+        return payload
+    }
+
+    private func surveyParentPayload() -> [String: Any] {
+        [
+            "_id": submissionSurvey.id,
+            "_rev": submissionSurvey.rev ?? NSNull(),
+            "name": submissionSurvey.name,
+            "type": "surveys",
+            "passingPercentage": submissionSurvey.passingPercentage ?? NSNull(),
+            "teamShareAllowed": submissionSurvey.teamShareAllowed ?? false,
+            "questions": submissionSurvey.questions.map { questionPayload($0) },
+            "description": submissionSurvey.description ?? NSNull()
+        ]
+    }
+
+    private func questionPayload(_ question: SurveyQuestion) -> [String: Any] {
+        [
+            "body": question.body,
+            "type": question.type ?? "input",
+            "correctChoice": question.correctChoice ?? NSNull(),
+            "marks": question.marks ?? NSNull(),
+            "choices": question.choices.map { choicePayload($0) },
+            "hasOtherOption": question.hasOtherOption,
+            "scaleMax": question.scaleMax ?? NSNull()
+        ]
+    }
+
+    private func choicePayload(_ choice: SurveyQuestionChoice) -> [String: Any] {
+        [
+            "id": choice.id,
+            "text": choice.text
+        ]
+    }
+
+    private func surveyUserPayload() -> [String: Any] {
+        var payload: [String: Any] = [
+            "_id": couchUserId,
+            "name": submissionDisplayName,
+            "planetCode": planetCode,
+            "parentCode": planetParentCode,
+            "betaEnabled": false
+        ]
+
+        addIfNotEmpty("firstName", firstName, to: &payload)
+        addIfNotEmpty("middleName", middleName, to: &payload)
+        addIfNotEmpty("lastName", lastName, to: &payload)
+        addIfNotEmpty("email", respondentEmail, to: &payload)
+        addIfNotEmpty("language", selectedRespondentLanguage, to: &payload)
+        addIfNotEmpty("phoneNumber", respondentPhoneNumber, to: &payload)
+        addIfNotEmpty("gender", selectedGender?.rawValue ?? "", to: &payload)
+        addIfNotEmpty("level", selectedRespondentLevel, to: &payload)
+        if hasRespondentBirthDate {
+            payload["birthDate"] = formattedDate(respondentBirthDate)
+            payload["age"] = calculatedAge(from: respondentBirthDate)
+        } else if let year = Int(birthYear), year > 0 {
+            payload["age"] = max(Calendar.current.component(.year, from: Date()) - year, 0)
+        }
+        return payload
+    }
+
+    private func savePendingDraft(answers: [SurveyAnswerPayload], canReachServer: Bool) {
+        let draft = SurveyResponseDraft(
+            survey: survey,
+            submissionSurvey: submissionSurvey,
+            answersJSON: encodedAnswersJSON(from: answers),
+            respondent: respondentDraft(),
+            teamId: selectedTeamId,
+            teamName: selectedTeamName,
+            canReachServerWhenSaved: canReachServer
+        )
+        SurveyResponseDraftStore.save(draft)
+        onDraftSaved()
+    }
+
+    private func respondentDraft() -> SurveyRespondentDraft {
+        SurveyRespondentDraft(
+            gender: selectedGender?.rawValue,
+            birthYear: birthYear.trimmingCharacters(in: .whitespacesAndNewlines),
+            firstName: firstName.trimmingCharacters(in: .whitespacesAndNewlines),
+            middleName: middleName.trimmingCharacters(in: .whitespacesAndNewlines),
+            lastName: lastName.trimmingCharacters(in: .whitespacesAndNewlines),
+            birthDate: hasRespondentBirthDate ? respondentBirthDate : nil,
+            email: respondentEmail.trimmingCharacters(in: .whitespacesAndNewlines),
+            phoneNumber: respondentPhoneNumber.trimmingCharacters(in: .whitespacesAndNewlines),
+            language: selectedRespondentLanguage,
+            level: selectedRespondentLevel
+        )
+    }
+
+    private var submissionUsername: String {
+        let remembered = rememberedUsername.trimmingCharacters(in: .whitespacesAndNewlines)
+        return remembered.isEmpty ? "anonymous" : remembered
+    }
+
+    private var couchUserId: String {
+        "org.couchdb.user:\(submissionUsername)"
+    }
+
+    private var submissionDisplayName: String {
+        let trimmedDisplayName = profileDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmedDisplayName.isEmpty ? submissionUsername : trimmedDisplayName
+    }
+
+    private func addAuthenticationHeaders(to request: inout URLRequest) {
+        if !authSessionCookie.isEmpty {
+            request.setValue("AuthSession=\(authSessionCookie)", forHTTPHeaderField: "Cookie")
+        }
+
+        let username = rememberedUsername.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !username.isEmpty,
+           !rememberedPassword.isEmpty,
+           let encoded = "\(username):\(rememberedPassword)".data(using: .utf8)?.base64EncodedString() {
+            request.setValue("Basic \(encoded)", forHTTPHeaderField: "Authorization")
+        }
+    }
+
+    private func addIfNotEmpty(_ key: String, _ value: String, to payload: inout [String: Any]) {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            payload[key] = trimmed
+        }
+    }
+
+    private func formattedDate(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+
+    private func calculatedAge(from birthDate: Date) -> Int {
+        let components = Calendar.current.dateComponents([.year], from: birthDate, to: Date())
+        return max(components.year ?? 0, 0)
+    }
+
+    private func jsonObject<T: Encodable>(from value: T) -> Any? {
+        guard let data = try? JSONEncoder().encode(value) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data)
+    }
+
+    private func debugJSONString(from object: Any) -> String {
+        guard JSONSerialization.isValidJSONObject(object),
+              let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
+              let text = String(data: data, encoding: .utf8) else {
+            return "{}"
+        }
+        return text
+    }
+
+    private func debugJSONString(from data: Data) -> String {
+        guard let object = try? JSONSerialization.jsonObject(with: data),
+              JSONSerialization.isValidJSONObject(object),
+              let pretty = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
+              let text = String(data: pretty, encoding: .utf8) else {
+            return String(data: data, encoding: .utf8) ?? "<non-utf8-response>"
+        }
+        return text
+    }
+
+    private func canReachConfiguredServer() async -> Bool {
+        let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
+        guard let url = URL(string: baseHost) else { return false }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 8
+        if !authSessionCookie.isEmpty {
+            request.setValue("AuthSession=\(authSessionCookie)", forHTTPHeaderField: "Cookie")
+        }
+
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse else { return false }
+            return (200...499).contains(httpResponse.statusCode)
+        } catch {
+            return false
+        }
+    }
+
+    private func encodedAnswersJSON(from answers: [SurveyAnswerPayload]) -> String {
+        guard let data = try? JSONEncoder().encode(answers),
+              let text = String(data: data, encoding: .utf8) else {
+            return "[]"
+        }
+        return text
+    }
+
+    private func surveyAnswerPayload(for question: SurveyQuestion, submissionQuestion: SurveyQuestion?) -> SurveyAnswerPayload {
+        let questionForScoring = submissionQuestion ?? question
+        return SurveyAnswerPayload.survey(
+            value: surveyAnswerValue(for: question, submissionQuestion: submissionQuestion),
+            question: questionForScoring
+        )
+    }
+
+    private func surveyAnswerValue(for question: SurveyQuestion, submissionQuestion: SurveyQuestion?) -> SurveyAnswerValue {
+        let key = question.storageKey
+        switch question.normalizedType {
+        case "select":
+            guard let selectedChoice = selectedSingleChoices[key] else {
+                return .choice(SurveyQuestionChoice(id: "", text: "", isOther: false))
+            }
+            if selectedChoice.isOther {
+                return .choice(otherChoice(for: key))
+            }
+            return .choice(submissionChoice(matching: selectedChoice, in: submissionQuestion) ?? selectedChoice)
+        case "selectmultiple":
+            return .choices(selectedMultipleChoices(for: question, submissionQuestion: submissionQuestion))
+        case "ratingscale":
+            return .text("\(ratingAnswers[key, default: 0])")
+        default:
+            return .text(textAnswers[key, default: ""])
+        }
+    }
+
+    private func selectedMultipleChoices(for question: SurveyQuestion) -> [SurveyQuestionChoice] {
+        selectedMultipleChoices(for: question, submissionQuestion: nil)
+    }
+
+    private func selectedMultipleChoices(for question: SurveyQuestion, submissionQuestion: SurveyQuestion?) -> [SurveyQuestionChoice] {
+        let key = question.storageKey
+        let selectedIDs = selectedMultipleChoiceIDs[key, default: []]
+        return question.allChoices.compactMap { choice in
+            guard selectedIDs.contains(choice.id) else { return nil }
+            return choice.isOther ? otherChoice(for: key) : (submissionChoice(matching: choice, in: submissionQuestion) ?? choice)
+        }
+    }
+
+    private func submissionQuestion(at index: Int) -> SurveyQuestion? {
+        submissionSurvey.questions.indices.contains(index) ? submissionSurvey.questions[index] : nil
+    }
+
+    private func submissionChoice(matching choice: SurveyQuestionChoice, in question: SurveyQuestion?) -> SurveyQuestionChoice? {
+        question?.choices.first { $0.id == choice.id }
+    }
+
+    private func otherChoice(for key: String) -> SurveyQuestionChoice {
+        SurveyQuestionChoice(
+            id: SurveyQuestionChoice.other.id,
+            text: otherChoiceTexts[key, default: ""].trimmingCharacters(in: .whitespacesAndNewlines),
+            isOther: true
+        )
+    }
+
+    private var isEmailValidIfPresent: Bool {
+        let trimmedEmail = respondentEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedEmail.isEmpty else { return true }
+        let pattern = #"^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$"#
+        return trimmedEmail.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    private var selectedLanguageDisplayName: String? {
+        availableLanguages.first { $0.value == selectedRespondentLanguage }?.displayName
+    }
+
+    private var selectedLevelDisplayName: String? {
+        availableLevels.first { $0.value == selectedRespondentLevel }?.displayName
+    }
+
+    private var availableLanguages: [(displayName: String, value: String)] {
+        [
+            ("English", "English"),
+            ("Español", "Spanish"),
+            ("Français", "French"),
+            ("Português", "Portuguese"),
+            ("العربية", "Arabic"),
+            ("Soomaali", "Somali"),
+            ("नेपाली", "Nepali"),
+            ("हिन्दी", "Hindi")
+        ]
+    }
+
+    private var availableLevels: [(displayName: String, value: String)] {
+        let language = selectedRespondentLanguage.isEmpty ? languageValue(for: appLanguage) : selectedRespondentLanguage
+        return levelOptionsByLanguage[language, default: levelOptionsByLanguage["English", default: []]]
+    }
+
+    private func languageValue(for code: String) -> String {
+        switch code.lowercased() {
+        case "es": return "Spanish"
+        case "fr": return "French"
+        case "hi": return "Hindi"
+        case "ne": return "Nepali"
+        case "pt": return "Portuguese"
+        case "ar": return "Arabic"
+        case "so": return "Somali"
+        default: return "English"
+        }
+    }
+
+    private var levelOptionsByLanguage: [String: [(displayName: String, value: String)]] {
+        [
+            "Spanish": [
+                ("Principiante", "Beginner"),
+                ("Intermedio", "Intermediate"),
+                ("Avanzado", "Advanced"),
+                ("Experto", "Expert")
+            ],
+            "English": [
+                ("Beginner", "Beginner"),
+                ("Intermediate", "Intermediate"),
+                ("Advanced", "Advanced"),
+                ("Expert", "Expert")
+            ],
+            "French": [
+                ("Débutant", "Beginner"),
+                ("Intermédiaire", "Intermediate"),
+                ("Avancé", "Advanced"),
+                ("Expert", "Expert")
+            ],
+            "Hindi": [
+                ("शुरुआती", "Beginner"),
+                ("मध्यम", "Intermediate"),
+                ("उन्नत", "Advanced"),
+                ("विशेषज्ञ", "Expert")
+            ],
+            "Nepali": [
+                ("सुरुआती", "Beginner"),
+                ("मध्यम", "Intermediate"),
+                ("उन्नत", "Advanced"),
+                ("विशेषज्ञ", "Expert")
+            ],
+            "Portuguese": [
+                ("Iniciante", "Beginner"),
+                ("Intermediário", "Intermediate"),
+                ("Avançado", "Advanced"),
+                ("Especialista", "Expert")
+            ],
+            "Arabic": [
+                ("مبتدئ", "Beginner"),
+                ("متوسط", "Intermediate"),
+                ("متقدم", "Advanced"),
+                ("خبير", "Expert")
+            ],
+            "Somali": [
+                ("Bilow", "Beginner"),
+                ("Dhexe", "Intermediate"),
+                ("Sare", "Advanced"),
+                ("Khabiir", "Expert")
+            ]
+        ]
+    }
+
+    private func localizedText(_ key: String) -> String {
+        guard let path = Bundle.main.path(forResource: appLanguage, ofType: "lproj"),
+              let bundle = Bundle(path: path) else {
+            return NSLocalizedString(key, comment: "")
+        }
+        return bundle.localizedString(forKey: key, value: nil, table: nil)
+    }
+}
+
+private struct SurveyFindResponse: Decodable {
+    let docs: [SurveyDocument]
+}
+
+private struct SurveySubmissionsFindResponse: Decodable {
+    let docs: [SurveySubmissionSummary]
+}
+
+private struct SurveySubmissionSummary: Decodable {
+    let id: String?
+    let rev: String?
+    let parentId: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case id = "_id"
+        case rev = "_rev"
+        case parentId
+    }
+}
+
+private struct SurveyDocument: Codable, Identifiable {
+    let id: String
+    let rev: String?
+    let name: String
+    let description: String?
+    let teamId: String?
+    let sourceSurveyId: String?
+    let courseId: String?
+    let passingPercentage: Int?
+    let teamShareAllowed: Bool?
+    let createdDate: String?
+    let languageCode: String?
+    let questions: [SurveyQuestion]
+    let wasTranslatedWithAI: Bool
+
+    init(
+        id: String,
+        rev: String?,
+        name: String,
+        description: String?,
+        teamId: String?,
+        sourceSurveyId: String?,
+        courseId: String? = nil,
+        passingPercentage: Int? = nil,
+        teamShareAllowed: Bool? = nil,
+        createdDate: String?,
+        languageCode: String?,
+        questions: [SurveyQuestion],
+        wasTranslatedWithAI: Bool = false
+    ) {
+        self.id = id
+        self.rev = rev
+        self.name = name
+        self.description = description
+        self.teamId = teamId
+        self.sourceSurveyId = sourceSurveyId
+        self.courseId = courseId
+        self.passingPercentage = passingPercentage
+        self.teamShareAllowed = teamShareAllowed
+        self.createdDate = createdDate
+        self.languageCode = languageCode
+        self.questions = questions
+        self.wasTranslatedWithAI = wasTranslatedWithAI
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id = "_id"
+        case rev = "_rev"
+        case name
+        case description
+        case teamId
+        case sourceSurveyId
+        case courseId
+        case course
+        case passingPercentage
+        case teamShareAllowed
+        case createdDate
+        case language
+        case languageCode
+        case questions
+        case wasTranslatedWithAI
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        rev = try container.decodeIfPresent(String.self, forKey: .rev)
+        name = (try? container.decode(String.self, forKey: .name)) ?? ""
+        description = try? container.decodeIfPresent(String.self, forKey: .description)
+        teamId = try? container.decodeIfPresent(String.self, forKey: .teamId)
+        sourceSurveyId = try? container.decodeIfPresent(String.self, forKey: .sourceSurveyId)
+        courseId = container.decodeFlexibleStringIfPresent(forKey: .courseId)
+            ?? container.decodeFlexibleStringIfPresent(forKey: .course)
+        passingPercentage = container.decodeFlexibleIntIfPresent(forKey: .passingPercentage)
+        teamShareAllowed = (try? container.decodeIfPresent(Bool.self, forKey: .teamShareAllowed)) ?? false
+        createdDate = container.decodeFlexibleStringIfPresent(forKey: .createdDate)
+        languageCode = (try? container.decodeIfPresent(String.self, forKey: .languageCode))
+            ?? (try? container.decodeIfPresent(String.self, forKey: .language))
+        questions = (try? container.decodeIfPresent([SurveyQuestion].self, forKey: .questions)) ?? []
+        wasTranslatedWithAI = (try? container.decodeIfPresent(Bool.self, forKey: .wasTranslatedWithAI)) ?? false
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encodeIfPresent(rev, forKey: .rev)
+        try container.encode(name, forKey: .name)
+        try container.encodeIfPresent(description, forKey: .description)
+        try container.encodeIfPresent(teamId, forKey: .teamId)
+        try container.encodeIfPresent(sourceSurveyId, forKey: .sourceSurveyId)
+        try container.encodeIfPresent(courseId, forKey: .courseId)
+        try container.encodeIfPresent(passingPercentage, forKey: .passingPercentage)
+        try container.encodeIfPresent(teamShareAllowed, forKey: .teamShareAllowed)
+        try container.encodeIfPresent(createdDate, forKey: .createdDate)
+        try container.encodeIfPresent(languageCode, forKey: .languageCode)
+        try container.encode(questions, forKey: .questions)
+        try container.encode(wasTranslatedWithAI, forKey: .wasTranslatedWithAI)
+    }
+}
+
+private extension SurveyDocument {
+    var isExam: Bool {
+        questions.contains(where: \.isExam)
+    }
+
+    func mergingSurveyStructure(from source: SurveyDocument) -> SurveyDocument {
+        let sourceQuestionsByKey = Dictionary(source.questions.map { ($0.structureKey, $0) }, uniquingKeysWith: { first, _ in first })
+        let mergedQuestions = questions.enumerated().map { index, translatedQuestion in
+            let sourceQuestion = sourceQuestionsByKey[translatedQuestion.structureKey]
+                ?? (source.questions.indices.contains(index) ? source.questions[index] : nil)
+            return translatedQuestion.mergingSurveyStructure(from: sourceQuestion)
+        }
+
+        return SurveyDocument(
+            id: source.id,
+            rev: source.rev,
+            name: name,
+            description: description,
+            teamId: source.teamId,
+            sourceSurveyId: source.sourceSurveyId,
+            courseId: source.courseId,
+            passingPercentage: source.passingPercentage,
+            teamShareAllowed: source.teamShareAllowed,
+            createdDate: source.createdDate,
+            languageCode: languageCode,
+            questions: mergedQuestions,
+            wasTranslatedWithAI: wasTranslatedWithAI
+        )
+    }
+}
+
+private struct SurveyQuestion: Codable {
+    let id: String?
+    let body: String
+    let type: String?
+    let choices: [SurveyQuestionChoice]
+    let correctChoice: String?
+    let hasOtherOption: Bool
+    let scaleMax: Int?
+    let marks: Int?
+    let isExam: Bool
+    let isOptionalSurveyQuestion: Bool
+
+    init(
+        id: String? = nil,
+        body: String,
+        type: String?,
+        choices: [SurveyQuestionChoice],
+        correctChoice: String? = nil,
+        hasOtherOption: Bool = false,
+        scaleMax: Int? = nil,
+        marks: Int? = nil,
+        isExam: Bool = false,
+        isOptionalSurveyQuestion: Bool = false
+    ) {
+        self.id = id
+        self.body = body
+        self.type = type
+        self.choices = choices
+        self.correctChoice = correctChoice
+        self.hasOtherOption = hasOtherOption
+        self.scaleMax = scaleMax
+        self.marks = marks
+        self.isExam = isExam
+        self.isOptionalSurveyQuestion = isOptionalSurveyQuestion
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case underscoreId = "_id"
+        case body
+        case type
+        case choices
+        case correctChoice
+        case hasOtherOption
+        case scaleMax
+        case marks
+        case isExam
+        case optional
+        case isOptional
+        case required
+        case isRequired
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? container.decodeIfPresent(String.self, forKey: .id))
+            ?? (try? container.decodeIfPresent(String.self, forKey: .underscoreId))
+        body = (try? container.decode(String.self, forKey: .body)) ?? ""
+        type = try? container.decodeIfPresent(String.self, forKey: .type)
+        choices = (try? container.decodeIfPresent([SurveyQuestionChoice].self, forKey: .choices)) ?? []
+        correctChoice = container.decodeFlexibleStringIfPresent(forKey: .correctChoice)
+        hasOtherOption = (try? container.decodeIfPresent(Bool.self, forKey: .hasOtherOption)) ?? false
+        scaleMax = container.decodeFlexibleIntIfPresent(forKey: .scaleMax)
+        marks = container.decodeFlexibleIntIfPresent(forKey: .marks)
+        isExam = (try? container.decodeIfPresent(Bool.self, forKey: .isExam)) ?? false
+        let optionalFlag = (try? container.decodeIfPresent(Bool.self, forKey: .optional)) ?? false
+        let isOptionalFlag = (try? container.decodeIfPresent(Bool.self, forKey: .isOptional)) ?? false
+        let requiredFlag = try? container.decodeIfPresent(Bool.self, forKey: .required)
+        let isRequiredFlag = try? container.decodeIfPresent(Bool.self, forKey: .isRequired)
+        isOptionalSurveyQuestion = optionalFlag || isOptionalFlag || requiredFlag == false || isRequiredFlag == false
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(id, forKey: .id)
+        try container.encode(body, forKey: .body)
+        try container.encodeIfPresent(type, forKey: .type)
+        try container.encode(choices, forKey: .choices)
+        try container.encodeIfPresent(correctChoice, forKey: .correctChoice)
+        try container.encode(hasOtherOption, forKey: .hasOtherOption)
+        try container.encodeIfPresent(scaleMax, forKey: .scaleMax)
+        try container.encodeIfPresent(marks, forKey: .marks)
+        try container.encode(isExam, forKey: .isExam)
+        try container.encode(isOptionalSurveyQuestion, forKey: .isOptional)
+    }
+
+    var normalizedType: String {
+        type?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "input"
+    }
+
+    var storageKey: String {
+        id ?? "\(body.hashValue)"
+    }
+
+    var structureKey: String {
+        id ?? body
+    }
+
+    var allChoices: [SurveyQuestionChoice] {
+        if hasOtherOption, !choices.contains(where: \.isOther) {
+            return choices + [.other]
+        }
+        return choices
+    }
+}
+
+private extension SurveyQuestion {
+    func mergingSurveyStructure(from source: SurveyQuestion?) -> SurveyQuestion {
+        guard let source else { return self }
+        let translatedChoicesById = Dictionary(choices.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let mergedChoices = source.choices.map { sourceChoice in
+            SurveyQuestionChoice(
+                id: sourceChoice.id,
+                text: translatedChoicesById[sourceChoice.id]?.text ?? sourceChoice.text,
+                isOther: sourceChoice.isOther
+            )
+        }
+
+        return SurveyQuestion(
+            id: source.id,
+            body: body,
+            type: source.type,
+            choices: mergedChoices,
+            correctChoice: source.correctChoice,
+            hasOtherOption: source.hasOtherOption,
+            scaleMax: source.scaleMax,
+            marks: source.marks,
+            isExam: source.isExam,
+            isOptionalSurveyQuestion: source.isOptionalSurveyQuestion
+        )
+    }
+}
+
+private struct SurveyQuestionChoice: Codable, Identifiable, Hashable {
+    let id: String
+    let text: String
+    let isOther: Bool
+
+    static let other = SurveyQuestionChoice(id: "other", text: "Other", isOther: true)
+
+    init(id: String, text: String, isOther: Bool = false) {
+        self.id = id
+        self.text = text
+        self.isOther = isOther
+    }
+
+    init(from decoder: Decoder) throws {
+        if let container = try? decoder.singleValueContainer() {
+            if let string = try? container.decode(String.self) {
+                id = string
+                text = string
+                isOther = false
+                return
+            }
+            if let int = try? container.decode(Int.self) {
+                id = "\(int)"
+                text = "\(int)"
+                isOther = false
+                return
+            }
+        }
+
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedText = (try? container.decode(String.self, forKey: .text))
+            ?? (try? container.decode(String.self, forKey: .value))
+            ?? (try? container.decode(String.self, forKey: .label))
+            ?? ""
+        id = (try? container.decode(String.self, forKey: .id)) ?? decodedText
+        text = decodedText
+        let decodedIsOther = (try? container.decodeIfPresent(Bool.self, forKey: .isOther)) ?? false
+        isOther = decodedIsOther || id.lowercased() == "other" || id.uppercased() == "GENDER_OTHER"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(text, forKey: .text)
+        try container.encode(isOther, forKey: .isOther)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case text
+        case value
+        case label
+        case isOther
+    }
+}
+
+private struct SurveyAnswerPayload: Codable {
+    let value: SurveyAnswerValue
+    let mistakes: Int
+    let passed: Bool
+    let grade: Int
+}
+
+private enum SurveyAnswerValue: Codable {
+    case text(String)
+    case choice(SurveyQuestionChoice)
+    case choices([SurveyQuestionChoice])
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let choices = try? container.decode([SurveyQuestionChoice].self) {
+            self = .choices(choices)
+        } else if let choice = try? container.decode(SurveyQuestionChoice.self) {
+            self = .choice(choice)
+        } else {
+            self = .text((try? container.decode(String.self)) ?? "")
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .text(let value):
+            try container.encode(value)
+        case .choice(let value):
+            try container.encode(value)
+        case .choices(let values):
+            try container.encode(values)
+        }
+    }
+}
+
+private extension SurveyAnswerPayload {
+    static func survey(value: SurveyAnswerValue, question: SurveyQuestion, isCorrect: Bool? = nil) -> SurveyAnswerPayload {
+        if question.isExam {
+            let passed = isCorrect ?? false
+            return SurveyAnswerPayload(
+                value: value,
+                mistakes: passed ? 0 : 1,
+                passed: passed,
+                grade: passed ? (question.marks ?? 1) : 0
+            )
+        }
+
+        return SurveyAnswerPayload(value: value, mistakes: 0, passed: true, grade: 0)
+    }
+}
+
+private struct SurveyRespondentDraft: Codable {
+    let gender: String?
+    let birthYear: String
+    let firstName: String
+    let middleName: String
+    let lastName: String
+    let birthDate: Date?
+    let email: String
+    let phoneNumber: String
+    let language: String
+    let level: String
+}
+
+private struct SurveyResponseDraft: Codable, Identifiable {
+    let id: String
+    let survey: SurveyDocument
+    let submissionSurvey: SurveyDocument
+    let answersJSON: String
+    let respondent: SurveyRespondentDraft
+    let teamId: String
+    let teamName: String
+    let savedAt: Date
+    let canReachServerWhenSaved: Bool
+
+    init(
+        id: String = UUID().uuidString,
+        survey: SurveyDocument,
+        submissionSurvey: SurveyDocument,
+        answersJSON: String,
+        respondent: SurveyRespondentDraft,
+        teamId: String,
+        teamName: String,
+        savedAt: Date = Date(),
+        canReachServerWhenSaved: Bool
+    ) {
+        self.id = id
+        self.survey = survey
+        self.submissionSurvey = submissionSurvey
+        self.answersJSON = answersJSON
+        self.respondent = respondent
+        self.teamId = teamId
+        self.teamName = teamName
+        self.savedAt = savedAt
+        self.canReachServerWhenSaved = canReachServerWhenSaved
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case survey
+        case submissionSurvey
+        case answersJSON
+        case respondent
+        case teamId
+        case teamName
+        case savedAt
+        case canReachServerWhenSaved
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        survey = try container.decode(SurveyDocument.self, forKey: .survey)
+        submissionSurvey = (try? container.decode(SurveyDocument.self, forKey: .submissionSurvey)) ?? survey
+        answersJSON = try container.decode(String.self, forKey: .answersJSON)
+        respondent = try container.decode(SurveyRespondentDraft.self, forKey: .respondent)
+        teamId = try container.decode(String.self, forKey: .teamId)
+        teamName = try container.decode(String.self, forKey: .teamName)
+        savedAt = try container.decode(Date.self, forKey: .savedAt)
+        canReachServerWhenSaved = (try? container.decode(Bool.self, forKey: .canReachServerWhenSaved)) ?? false
+    }
+}
+
+private enum SurveyResponseDraftStore {
+    private static let key = "survey_response_pending_drafts"
+
+    static func load() -> [SurveyResponseDraft] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let drafts = try? JSONDecoder().decode([SurveyResponseDraft].self, from: data) else {
+            return []
+        }
+        return drafts.sorted { $0.savedAt > $1.savedAt }
+    }
+
+    static func save(_ draft: SurveyResponseDraft) {
+        var drafts = load()
+        drafts.removeAll { $0.survey.id == draft.survey.id && $0.teamId == draft.teamId }
+        drafts.insert(draft, at: 0)
+        guard let data = try? JSONEncoder().encode(drafts) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+    }
+
+    static func remove(id: String) {
+        let drafts = load().filter { $0.id != id }
+        guard let data = try? JSONEncoder().encode(drafts) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+    }
+}
+
+private struct SurveyPendingDraftSummaryView: View {
+    let draft: SurveyResponseDraft
+    let serverHost: String
+    let authSessionCookie: String
+    let onSent: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("remembered_username") private var rememberedUsername = ""
+    @AppStorage("remembered_password") private var rememberedPassword = ""
+    @AppStorage("profile_display_name") private var profileDisplayName = ""
+    @AppStorage("planet_code") private var planetCode = ""
+    @AppStorage("planet_parent_code") private var planetParentCode = ""
+    @State private var canReachServer = false
+    @State private var isCheckingServer = true
+    @State private var isSubmitting = false
+    @State private var statusMessage: String?
+
+    private var answers: [SurveyAnswerPayload] {
+        guard let data = draft.answersJSON.data(using: .utf8),
+              let answers = try? JSONDecoder().decode([SurveyAnswerPayload].self, from: data) else {
+            return []
+        }
+        return answers
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "arrow.left")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundColor(.black)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
+            .padding(.bottom, 6)
+            .background(Color(white: 0.96))
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text(draft.survey.name.isEmpty ? NSLocalizedString("survey_pending_untitled", comment: "") : draft.survey.name)
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundColor(.black)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if let description = draft.survey.description?.trimmingCharacters(in: .whitespacesAndNewlines),
+                       !description.isEmpty {
+                        MarkdownPreservingLineBreaksText(text: description, font: .system(size: 17), color: .gray)
+                    }
+
+                    Text(LocalizedStringKey("survey_pending_summary"))
+                        .font(.title3.weight(.semibold))
+                        .foregroundColor(.black)
+
+                    ForEach(Array(draft.survey.questions.enumerated()), id: \.offset) { index, question in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(question.body)
+                                .font(.headline)
+                                .foregroundColor(.black)
+                            Text(answerSummary(for: answers.indices.contains(index) ? answers[index].value : .text("")))
+                                .font(.subheadline)
+                                .foregroundColor(.gray)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color(white: 0.97))
+                        .cornerRadius(8)
+                    }
+
+                    if let statusMessage {
+                        Text(statusMessage)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(canReachServer ? Color("greenOleLogo") : .red)
+                    }
+                }
+                .padding(22)
+            }
+
+            Button {
+                Task { await sendPendingDraft() }
+            } label: {
+                Group {
+                    if isSubmitting {
+                        ProgressView()
+                            .tint(.white)
+                    } else {
+                        Text(LocalizedStringKey("survey_response_submit"))
+                            .font(.system(size: 18, weight: .semibold))
+                    }
+                }
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 56)
+                .background((canReachServer && !isCheckingServer && !isSubmitting) ? Color("button_primary") : Color.gray.opacity(0.45))
+                .clipShape(Capsule())
+            }
+            .disabled(!canReachServer || isCheckingServer || isSubmitting)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 14)
+            .background(Color.white)
+        }
+        .background(Color.white.ignoresSafeArea())
+        .task {
+            await refreshServerReachability()
+        }
+    }
+
+    private func answerSummary(for value: SurveyAnswerValue) -> String {
+        switch value {
+        case .text(let text):
+            return text.isEmpty ? NSLocalizedString("survey_pending_no_answer", comment: "") : text
+        case .choice(let choice):
+            return choice.text.isEmpty ? NSLocalizedString("survey_pending_no_answer", comment: "") : choice.text
+        case .choices(let choices):
+            let text = choices.map(\.text).filter { !$0.isEmpty }.joined(separator: ", ")
+            return text.isEmpty ? NSLocalizedString("survey_pending_no_answer", comment: "") : text
+        }
+    }
+
+    @MainActor
+    private func refreshServerReachability() async {
+        isCheckingServer = true
+        canReachServer = await canReachConfiguredServer()
+        statusMessage = canReachServer
+            ? NSLocalizedString("survey_pending_server_available", comment: "")
+            : NSLocalizedString("survey_pending_server_unavailable", comment: "")
+        isCheckingServer = false
+    }
+
+    @MainActor
+    private func sendPendingDraft() async {
+        guard canReachServer else { return }
+        isSubmitting = true
+        let didSubmit = await submitSurvey()
+        isSubmitting = false
+        if didSubmit {
+            SurveyResponseDraftStore.remove(id: draft.id)
+            onSent()
+            dismiss()
+        } else {
+            statusMessage = NSLocalizedString("survey_pending_submit_failed", comment: "")
+        }
+    }
+
+    private func submitSurvey() async -> Bool {
+        if hasAuthenticatedSubmissionContext {
+            return await submitAuthenticatedSurvey()
+        }
+        return await submitPublicSurvey()
+    }
+
+    private var hasAuthenticatedSubmissionContext: Bool {
+        !rememberedUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !authSessionCookie.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func submitAuthenticatedSurvey() async -> Bool {
+        let payload = authenticatedSubmissionPayload()
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: payload, options: []) else { return false }
+        let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
+        guard let url = URL(string: "\(baseHost)db/submissions") else { return false }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        addAuthenticationHeaders(to: &request)
+        request.httpBody = bodyData
+
+        appLog("--- [Surveys] Submit Pending Survey Request ---")
+        appLog("Endpoint: POST \(url.absoluteString)")
+        appLog("Body(JSON):\n\(debugJSONString(from: payload))")
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
+            appLog("--- [Surveys] Submit Pending Survey Response ---")
+            appLog("Status: \(statusCode)")
+            appLog("Body(JSON/Text):\n\(debugJSONString(from: data))")
+            guard let httpResponse = response as? HTTPURLResponse else { return false }
+            return (200...299).contains(httpResponse.statusCode)
+        } catch {
+            appLog("[Surveys] Submit Pending Survey failed: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    private func submitPublicSurvey() async -> Bool {
+        let payload: [String: Any] = [
+            "answers": answers.compactMap { jsonObject(from: $0.value) }
+        ]
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: payload, options: []) else { return false }
+        let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
+        guard let url = URL(string: "\(baseHost)api/public/surveys/\(draft.teamId)/\(draft.submissionSurvey.id)/submissions") else { return false }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = bodyData
+
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse else { return false }
+            return (200...299).contains(httpResponse.statusCode)
+        } catch {
+            return false
+        }
+    }
+
+    private func authenticatedSubmissionPayload() -> [String: Any] {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        return [
+            "type": draft.submissionSurvey.isExam ? "exam" : "survey",
+            "parentId": draft.submissionSurvey.id,
+            "parent": surveyParentPayload(),
+            "user": surveyUserPayload(),
+            "team": [
+                "_id": draft.teamId,
+                "name": draft.teamName,
+                "type": "local"
+            ],
+            "answers": answers.compactMap { jsonObject(from: $0) },
+            "grade": answers.reduce(0) { $0 + $1.grade },
+            "status": "complete",
+            "startTime": now,
+            "lastUpdateTime": now,
+            "source": planetCode,
+            "parentCode": planetParentCode,
+            "deviceName": UIDevice.current.model,
+            "customDeviceName": UIDevice.current.name
+        ]
+    }
+
+    private func surveyParentPayload() -> [String: Any] {
+        [
+            "_id": draft.submissionSurvey.id,
+            "_rev": draft.submissionSurvey.rev ?? NSNull(),
+            "name": draft.submissionSurvey.name,
+            "type": "surveys",
+            "passingPercentage": draft.submissionSurvey.passingPercentage ?? NSNull(),
+            "teamShareAllowed": draft.submissionSurvey.teamShareAllowed ?? false,
+            "questions": draft.submissionSurvey.questions.map { question in
+                [
+                    "body": question.body,
+                    "type": question.type ?? "input",
+                    "correctChoice": question.correctChoice ?? NSNull(),
+                    "marks": question.marks ?? NSNull(),
+                    "choices": question.choices.map { ["id": $0.id, "text": $0.text] },
+                    "hasOtherOption": question.hasOtherOption,
+                    "scaleMax": question.scaleMax ?? NSNull()
+                ] as [String: Any]
+            },
+            "description": draft.submissionSurvey.description ?? NSNull()
+        ]
+    }
+
+    private func surveyUserPayload() -> [String: Any] {
+        var payload: [String: Any] = [
+            "_id": couchUserId,
+            "name": submissionDisplayName,
+            "planetCode": planetCode,
+            "parentCode": planetParentCode,
+            "betaEnabled": false
+        ]
+        addIfNotEmpty("firstName", draft.respondent.firstName, to: &payload)
+        addIfNotEmpty("middleName", draft.respondent.middleName, to: &payload)
+        addIfNotEmpty("lastName", draft.respondent.lastName, to: &payload)
+        addIfNotEmpty("email", draft.respondent.email, to: &payload)
+        addIfNotEmpty("language", draft.respondent.language, to: &payload)
+        addIfNotEmpty("phoneNumber", draft.respondent.phoneNumber, to: &payload)
+        addIfNotEmpty("gender", draft.respondent.gender ?? "", to: &payload)
+        addIfNotEmpty("level", draft.respondent.level, to: &payload)
+        if let birthDate = draft.respondent.birthDate {
+            payload["birthDate"] = formattedDate(birthDate)
+            payload["age"] = calculatedAge(from: birthDate)
+        }
+        return payload
+    }
+
+    private var submissionUsername: String {
+        let remembered = rememberedUsername.trimmingCharacters(in: .whitespacesAndNewlines)
+        return remembered.isEmpty ? "anonymous" : remembered
+    }
+
+    private var couchUserId: String {
+        "org.couchdb.user:\(submissionUsername)"
+    }
+
+    private var submissionDisplayName: String {
+        let trimmedDisplayName = profileDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmedDisplayName.isEmpty ? submissionUsername : trimmedDisplayName
+    }
+
+    private func canReachConfiguredServer() async -> Bool {
+        let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
+        guard let url = URL(string: baseHost) else { return false }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 8
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse else { return false }
+            return (200...499).contains(httpResponse.statusCode)
+        } catch {
+            return false
+        }
+    }
+
+    private func addAuthenticationHeaders(to request: inout URLRequest) {
+        if !authSessionCookie.isEmpty {
+            request.setValue("AuthSession=\(authSessionCookie)", forHTTPHeaderField: "Cookie")
+        }
+        let username = rememberedUsername.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !username.isEmpty,
+           !rememberedPassword.isEmpty,
+           let encoded = "\(username):\(rememberedPassword)".data(using: .utf8)?.base64EncodedString() {
+            request.setValue("Basic \(encoded)", forHTTPHeaderField: "Authorization")
+        }
+    }
+
+    private func addIfNotEmpty(_ key: String, _ value: String, to payload: inout [String: Any]) {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            payload[key] = trimmed
+        }
+    }
+
+    private func formattedDate(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+
+    private func calculatedAge(from birthDate: Date) -> Int {
+        let components = Calendar.current.dateComponents([.year], from: birthDate, to: Date())
+        return max(components.year ?? 0, 0)
+    }
+
+    private func jsonObject<T: Encodable>(from value: T) -> Any? {
+        guard let data = try? JSONEncoder().encode(value) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data)
+    }
+
+    private func debugJSONString(from object: Any) -> String {
+        guard JSONSerialization.isValidJSONObject(object),
+              let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
+              let text = String(data: data, encoding: .utf8) else {
+            return "{}"
+        }
+        return text
+    }
+
+    private func debugJSONString(from data: Data) -> String {
+        guard let object = try? JSONSerialization.jsonObject(with: data),
+              JSONSerialization.isValidJSONObject(object),
+              let pretty = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
+              let text = String(data: pretty, encoding: .utf8) else {
+            return String(data: data, encoding: .utf8) ?? "<non-utf8-response>"
+        }
+        return text
+    }
+}
+
+private struct SurveyDownloadedItem: Codable, Identifiable {
+    let id: String
+    let survey: SurveyDocument
+    let submissionSurvey: SurveyDocument
+    let teamId: String
+    let teamName: String
+    let savedAt: Date
+
+    init(
+        survey: SurveyDocument,
+        submissionSurvey: SurveyDocument,
+        teamId: String,
+        teamName: String,
+        savedAt: Date = Date()
+    ) {
+        self.id = survey.id
+        self.survey = survey
+        self.submissionSurvey = submissionSurvey
+        self.teamId = teamId
+        self.teamName = teamName
+        self.savedAt = savedAt
+    }
+}
+
+private enum SurveyDownloadedStore {
+    private static let key = "survey_downloaded_items"
+
+    static func load() -> [SurveyDownloadedItem] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let items = try? JSONDecoder().decode([SurveyDownloadedItem].self, from: data) else {
+            return []
+        }
+        return items.sorted { $0.savedAt > $1.savedAt }
+    }
+
+    static func save(_ item: SurveyDownloadedItem) {
+        var items = load()
+        items.removeAll { $0.id == item.id && $0.teamId == item.teamId }
+        items.insert(item, at: 0)
+        guard let data = try? JSONEncoder().encode(items) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+    }
+
+    static func remove(id: String, teamId: String) {
+        var items = load()
+        items.removeAll { $0.id == id && $0.teamId == teamId }
+        guard let data = try? JSONEncoder().encode(items) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+    }
+}
+
+private struct MarkdownPreservingLineBreaksText: View {
+    let text: String
+    let font: Font
+    let color: Color
+
+    private var lines: [String] {
+        text.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map(String.init)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                if line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Spacer()
+                        .frame(height: 12)
+                } else {
+                    Text(VoiceUIHelper.markdownText(from: line))
+                        .font(font)
+                        .foregroundColor(color)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct SurveyChoice: Decodable {
+    let text: String
+
+    init(from decoder: Decoder) throws {
+        if let container = try? decoder.singleValueContainer() {
+            if let string = try? container.decode(String.self) {
+                text = string
+                return
+            }
+            if let int = try? container.decode(Int.self) {
+                text = "\(int)"
+                return
+            }
+        }
+
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        text = (try? container.decode(String.self, forKey: .text))
+            ?? (try? container.decode(String.self, forKey: .value))
+            ?? (try? container.decode(String.self, forKey: .label))
+            ?? ""
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text
+        case value
+        case label
+    }
+}
+
+private struct StoredPlanetKeys: Decodable {
+    let openai: String?
+}
+
+private struct StoredPlanetAIModels: Decodable {
+    let openai: String?
+}
+
+private struct OpenAIChatCompletionRequest: Encodable {
+    let model: String
+    let messages: [Message]
+    let temperature: Double
+
+    struct Message: Encodable {
+        let role: String
+        let content: String
+    }
+}
+
+private struct OpenAIChatCompletionResponse: Decodable {
+    let choices: [Choice]
+
+    struct Choice: Decodable {
+        let message: Message
+    }
+
+    struct Message: Decodable {
+        let content: String
+    }
+}
+
+private extension KeyedDecodingContainer {
+    func decodeFlexibleStringIfPresent(forKey key: Key) -> String? {
+        if let value = try? decodeIfPresent(String.self, forKey: key) {
+            return value
+        }
+        if let value = try? decodeIfPresent(Int.self, forKey: key) {
+            return "\(value)"
+        }
+        if let value = try? decodeIfPresent(Int64.self, forKey: key) {
+            return "\(value)"
+        }
+        if let value = try? decodeIfPresent(Double.self, forKey: key) {
+            return "\(value)"
+        }
+        return nil
+    }
+
+    func decodeFlexibleIntIfPresent(forKey key: Key) -> Int? {
+        if let value = try? decodeIfPresent(Int.self, forKey: key) {
+            return value
+        }
+        if let value = try? decodeIfPresent(String.self, forKey: key) {
+            return Int(value)
+        }
+        if let value = try? decodeIfPresent(Double.self, forKey: key) {
+            return Int(value)
+        }
+        return nil
     }
 }
 
@@ -2727,7 +5983,12 @@ private struct VoiceDetailView: View {
     private var mainPostSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                VoiceUIHelper.avatarCircle(for: post)
+                VoiceAvatarCircle(
+                    voice: post,
+                    size: 44,
+                    serverHost: serverHost,
+                    authSessionCookie: authSessionCookie
+                )
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(post.displayName)
@@ -2775,7 +6036,12 @@ private struct VoiceDetailView: View {
     private func commentRow(for comment: VoicePost) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 10) {
-                VoiceUIHelper.avatarCircle(for: comment, size: 32)
+                VoiceAvatarCircle(
+                    voice: comment,
+                    size: 32,
+                    serverHost: serverHost,
+                    authSessionCookie: authSessionCookie
+                )
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(comment.displayName)
@@ -3086,7 +6352,7 @@ private struct VoiceDetailView: View {
 
     private func messageView(for voice: VoicePost) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(voice.parseMessageSegments()) { segment in
+            ForEach(voice.segments) { segment in
                 if let text = segment.text {
                     Text(VoiceUIHelper.markdownText(from: text))
                         .font(.body)
@@ -3460,19 +6726,30 @@ private struct TeamsDashboardView: View {
         var summaries: [TeamSummary] = []
         if !effectiveJoinedTeamIds.isEmpty {
             let teamsData = await fetchTeams(teamIds: effectiveJoinedTeamIds)
-            for team in teamsData {
-                let memberCount = await fetchMemberCount(teamId: team.id)
-                let membership = memberships.first(where: { $0.teamId == team.id })
-                let isLeader = membership?.isLeader ?? false
-                summaries.append(
-                    TeamSummary(
-                        id: team.id,
-                        name: team.name,
-                        memberCount: memberCount,
-                        isLeader: isLeader,
-                        membership: membership
-                    )
-                )
+            summaries = await withTaskGroup(of: TeamSummary?.self) { group in
+                for team in teamsData {
+                    let membership = memberships.first(where: { $0.teamId == team.id })
+                    let isLeader = membership?.isLeader ?? false
+
+                    group.addTask {
+                        let memberCount = await self.fetchMemberCount(teamId: team.id)
+                        return TeamSummary(
+                            id: team.id,
+                            name: team.name,
+                            memberCount: memberCount,
+                            isLeader: isLeader,
+                            membership: membership
+                        )
+                    }
+                }
+
+                var results: [TeamSummary] = []
+                for await summary in group {
+                    if let summary = summary {
+                        results.append(summary)
+                    }
+                }
+                return results
             }
         }
 
@@ -4164,6 +7441,38 @@ struct VoicePost: Identifiable {
     let commentCount: Int
     let docType: String?
     let createdOn: String?
+    private let parsedSegments: [VoiceMessageSegment]
+    private let parsedImagePaths: [String]
+
+    init(
+        id: String,
+        rev: String?,
+        message: String,
+        displayName: String,
+        username: String,
+        timestamp: Date?,
+        commentCount: Int,
+        docType: String?,
+        createdOn: String?
+    ) {
+        self.id = id
+        self.rev = rev
+        self.message = message
+        self.displayName = displayName
+        self.username = username
+        self.timestamp = timestamp
+        self.commentCount = commentCount
+        self.docType = docType
+        self.createdOn = createdOn
+
+        let parsedContent = VoicePost.parseMessageContent(from: message)
+        self.parsedSegments = parsedContent.segments
+        self.parsedImagePaths = parsedContent.imagePaths
+    }
+
+    var segments: [VoiceMessageSegment] {
+        parsedSegments
+    }
 
     func relativeTime() -> String {
         guard let date = timestamp else { return "" }
@@ -4172,30 +7481,48 @@ struct VoicePost: Identifiable {
         return formatter.localizedString(for: date, relativeTo: Date())
     }
 
-    func parseMessageSegments() -> [VoiceMessageSegment] {
+    private static func parseMessageContent(from message: String) -> (segments: [VoiceMessageSegment], imagePaths: [String]) {
+        if !message.contains("![](") {
+            return (
+                segments: [VoiceMessageSegment(id: "text-0-\(message.hashValue)", text: message, imagePath: nil)],
+                imagePaths: []
+            )
+        }
+
         let pattern = "!\\[]\\(([^\\)]+)\\)"
         guard let regex = try? NSRegularExpression(pattern: pattern) else {
-            return [VoiceMessageSegment(text: message, imagePath: nil)]
+            return (
+                segments: [VoiceMessageSegment(id: "text-0-\(message.hashValue)", text: message, imagePath: nil)],
+                imagePaths: []
+            )
         }
         let nsMessage = message as NSString
         let matches = regex.matches(in: message, range: NSRange(location: 0, length: nsMessage.length))
         guard !matches.isEmpty else {
-            return [VoiceMessageSegment(text: message, imagePath: nil)]
+            return (
+                segments: [VoiceMessageSegment(id: "text-0-\(message.hashValue)", text: message, imagePath: nil)],
+                imagePaths: []
+            )
         }
         var segments: [VoiceMessageSegment] = []
+        var imagePaths: [String] = []
         var lastIndex = 0
+        var segmentIndex = 0
         for match in matches {
             let matchRange = match.range(at: 0)
             if matchRange.location > lastIndex {
                 let textRange = NSRange(location: lastIndex, length: matchRange.location - lastIndex)
                 let text = nsMessage.substring(with: textRange).trimmingCharacters(in: .whitespacesAndNewlines)
                 if !text.isEmpty {
-                    segments.append(VoiceMessageSegment(text: text, imagePath: nil))
+                    segments.append(VoiceMessageSegment(id: "text-\(segmentIndex)-\(text.hashValue)", text: text, imagePath: nil))
+                    segmentIndex += 1
                 }
             }
             if let pathRange = Range(match.range(at: 1), in: message) {
                 let path = String(message[pathRange])
-                segments.append(VoiceMessageSegment(text: nil, imagePath: path))
+                segments.append(VoiceMessageSegment(id: "image-\(segmentIndex)-\(path)", text: nil, imagePath: path))
+                imagePaths.append(path)
+                segmentIndex += 1
             }
             lastIndex = matchRange.location + matchRange.length
         }
@@ -4203,28 +7530,52 @@ struct VoicePost: Identifiable {
             let textRange = NSRange(location: lastIndex, length: nsMessage.length - lastIndex)
             let text = nsMessage.substring(with: textRange).trimmingCharacters(in: .whitespacesAndNewlines)
             if !text.isEmpty {
-                segments.append(VoiceMessageSegment(text: text, imagePath: nil))
+                segments.append(VoiceMessageSegment(id: "text-\(segmentIndex)-\(text.hashValue)", text: text, imagePath: nil))
             }
         }
-        return segments
+        return (segments, imagePaths)
     }
 
     func imagePaths() -> [String] {
-        let pattern = "!\\[]\\(([^\\)]+)\\)"
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
-        let nsMessage = message as NSString
-        let matches = regex.matches(in: message, range: NSRange(location: 0, length: nsMessage.length))
-        return matches.compactMap { match in
-            guard let pathRange = Range(match.range(at: 1), in: message) else { return nil }
-            return String(message[pathRange])
-        }
+        parsedImagePaths
     }
 }
 
 struct VoiceMessageSegment: Identifiable {
-    let id = UUID()
+    let id: String
     let text: String?
     let imagePath: String?
+}
+
+private struct VoiceAvatarCircle: View {
+    let voice: VoicePost
+    let size: CGFloat
+    let serverHost: String
+    let authSessionCookie: String
+
+    @State private var avatarImageData: Data?
+
+    var body: some View {
+        Group {
+            if let avatarImageData,
+               let uiImage = UIImage(data: avatarImageData) {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                VoiceUIHelper.avatarCircle(for: voice, size: size)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .task(id: "\(serverHost)|\(voice.username)") {
+            avatarImageData = await AvatarCacheStore.avatarData(
+                host: serverHost,
+                username: voice.username,
+                authSessionCookie: authSessionCookie
+            )
+        }
+    }
 }
 
 enum VoiceUIHelper {
@@ -4271,22 +7622,11 @@ enum VoiceUIHelper {
     }
 
     static func markdownText(from message: String, preservingLineBreaks: Bool = false) -> AttributedString {
-        let markdownHasBlockSyntax = message
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .contains { rawLine in
-                let line = rawLine.trimmingCharacters(in: .whitespaces)
-                if line.isEmpty { return false }
-                if line.hasPrefix("#") || line.hasPrefix("-") || line.hasPrefix("*") || line.hasPrefix(">") { return true }
-                if line.range(of: #"^\d+\.\s"#, options: .regularExpression) != nil { return true }
-                return false
-            }
-
-        let parsedMessage: String
-        if preservingLineBreaks && !markdownHasBlockSyntax {
-            parsedMessage = message.replacingOccurrences(of: "\n", with: "  \n")
-        } else {
-            parsedMessage = message
-        }
+        let normalizedMessage = message.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        let parsedMessage = preservingLineBreaks
+            ? normalizedMessage.replacingOccurrences(of: "\n", with: "  \n")
+            : normalizedMessage
 
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .full,
@@ -4850,38 +8190,6 @@ private struct AddVoiceView: View {
         return request
     }
 
-    private func jsonString(from object: Any) -> String {
-        guard JSONSerialization.isValidJSONObject(object),
-              let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted]),
-              let text = String(data: data, encoding: .utf8) else {
-            return "{}"
-        }
-        return text
-    }
-
-    private func jsonString(from data: Data) -> String {
-        guard let object = try? JSONSerialization.jsonObject(with: data),
-              JSONSerialization.isValidJSONObject(object),
-              let pretty = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted]),
-              let text = String(data: pretty, encoding: .utf8) else {
-            return String(data: data, encoding: .utf8) ?? "<non-utf8-response>"
-        }
-        return text
-    }
-
-    private func logRequest(name: String, endpoint: URL, payload: Any) {
-        appLog("--- [AddVoice] \(name) Request ---")
-        appLog("Endpoint: \(endpoint.absoluteString)")
-        appLog("Payload(JSON):\n\(jsonString(from: payload))")
-    }
-
-    private func logResponse(name: String, response: URLResponse, data: Data) {
-        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-        appLog("--- [AddVoice] \(name) Response ---")
-        appLog("Status: \(status)")
-        appLog("Body(JSON/Text):\n\(jsonString(from: data))")
-    }
-
     private func fetchUserDocument(username: String) async throws -> [String: Any] {
         let baseHost = buildBaseHost()
         let userId = "org.couchdb.user:\(username)"
@@ -4891,12 +8199,8 @@ private struct AddVoiceView: View {
             throw NSError(domain: "AddVoice", code: 8, userInfo: [NSLocalizedDescriptionKey: "URL de usuario inválida"])
         }
 
-        let payload: [String: Any] = ["_id": userId]
-        logRequest(name: "Fetch User Document", endpoint: userURL, payload: payload)
-
         let request = authorizedRequest(url: userURL, method: "GET")
         let (data, response) = try await URLSession.shared.data(for: request)
-        logResponse(name: "Fetch User Document", response: response, data: data)
 
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw NSError(domain: "AddVoice", code: 9, userInfo: [NSLocalizedDescriptionKey: "No se pudo obtener el usuario para crear voz"])
@@ -4949,13 +8253,10 @@ private struct AddVoiceView: View {
                 "privateFor": "community"
             ]
 
-            logRequest(name: "Create Resource Metadata", endpoint: resourcesURL, payload: metadata)
-
             var metadataRequest = authorizedRequest(url: resourcesURL, method: "POST", contentType: "application/json")
             metadataRequest.httpBody = try JSONSerialization.data(withJSONObject: metadata)
 
             let (metadataData, metadataResponse) = try await URLSession.shared.data(for: metadataRequest)
-            logResponse(name: "Create Resource Metadata", response: metadataResponse, data: metadataData)
             guard let metadataHTTP = metadataResponse as? HTTPURLResponse, (200...299).contains(metadataHTTP.statusCode) else {
                 throw NSError(domain: "AddVoice", code: 2, userInfo: [NSLocalizedDescriptionKey: "No se pudo crear metadata de imagen"])
             }
@@ -4975,17 +8276,11 @@ private struct AddVoiceView: View {
                 throw NSError(domain: "AddVoice", code: 4, userInfo: [NSLocalizedDescriptionKey: "URL de subida inválida"])
             }
 
-            appLog("--- [AddVoice] Upload Resource Binary Request ---")
-            appLog("Endpoint: \(uploadURL.absoluteString)")
-            appLog("Headers(JSON): {\"If-Match\": \"\(revision)\", \"Content-Type\": \"application/octet-stream\"}")
-            appLog("Body Bytes: \(imageData.count)")
-
             var uploadRequest = authorizedRequest(url: uploadURL, method: "PUT", contentType: "application/octet-stream")
             uploadRequest.setValue(revision, forHTTPHeaderField: "If-Match")
             uploadRequest.httpBody = imageData
 
             let (uploadData, uploadResponse) = try await URLSession.shared.data(for: uploadRequest)
-            logResponse(name: "Upload Resource Binary", response: uploadResponse, data: uploadData)
             guard let uploadHTTP = uploadResponse as? HTTPURLResponse, (200...299).contains(uploadHTTP.statusCode) else {
                 throw NSError(domain: "AddVoice", code: 5, userInfo: [NSLocalizedDescriptionKey: "No se pudo subir imagen"])
             }
@@ -5022,8 +8317,6 @@ private struct AddVoiceView: View {
             ? [["section": "community", "_id": "\(planetCode)@\(planetParentCode)"]]
             : [["section": "teams", "mode": "team", "name": selectedTeamName]]
 
-        appLog("[AddVoice] Publishing target viewIn: \(jsonString(from: viewIn))")
-
         let payload: [String: Any] = [
             "chat": false,
             "message": message,
@@ -5043,13 +8336,10 @@ private struct AddVoiceView: View {
             "news": true
         ]
 
-        logRequest(name: "Create Voice", endpoint: newsURL, payload: payload)
-
         var request = authorizedRequest(url: newsURL, method: "POST", contentType: "application/json")
         request.httpBody = try JSONSerialization.data(withJSONObject: payload)
 
-        let (responseData, response) = try await URLSession.shared.data(for: request)
-        logResponse(name: "Create Voice", response: response, data: responseData)
+        let (_, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw NSError(domain: "AddVoice", code: 7, userInfo: [NSLocalizedDescriptionKey: "No se pudo crear la voz"])
         }
@@ -5063,7 +8353,6 @@ private struct AddVoiceView: View {
         defer { isPublishing = false }
 
         do {
-            appLog("[AddVoice] Start publish flow")
             let uploadedImages = try await prepareImagesForPosting()
             let text = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
             let imageMarkdown = uploadedImages.map(\.markdown).joined(separator: "\n")
@@ -5078,11 +8367,9 @@ private struct AddVoiceView: View {
             }
 
             try await createVoice(message: finalMessage, uploadedImages: uploadedImages)
-            appLog("[AddVoice] Publish flow completed successfully")
             onVoicePublished()
             dismiss()
         } catch {
-            appLog("[AddVoice] Publish flow failed: \(error.localizedDescription)")
             publishErrorMessage = error.localizedDescription
         }
     }
