@@ -698,7 +698,6 @@ private enum AvatarCacheStore {
             filename: filename
         )
         saveMetadata(metadata)
-        appLog("[Avatar] Cached avatar for \(trimmedUsername) attachment=\(attachment.name) version=\(attachment.cacheVersion)")
         return data
     }
 
@@ -3198,9 +3197,6 @@ private struct SurveysDashboardView: View {
                 ))
             }
             allItems = loadedItems
-            let teamCount = allItems.filter { $0.tab == .team }.count
-            let importedCount = allItems.filter { $0.tab == .imported }.count
-            appLog("[Surveys] Loaded \(surveys.count) surveys. Team: \(teamCount). Imported: \(importedCount). Pending: \(pendingDrafts.count).")
         } catch {
             allItems = downloadedSurveys
                 .filter { $0.teamId == selectedTeamId }
@@ -3238,13 +3234,11 @@ private struct SurveysDashboardView: View {
                 status: existingItem.status
             )
         }
-        appLog("[Surveys] Downloaded survey locally: \(item.id)")
     }
 
     private func deleteDownloadedSurvey(_ item: SurveyItem) {
         SurveyDownloadedStore.remove(id: item.id, teamId: selectedTeamId)
         downloadedSurveys = SurveyDownloadedStore.load()
-        appLog("[Surveys] Deleted downloaded survey locally: \(item.id)")
         Task {
             await loadSurveys()
         }
@@ -3264,9 +3258,6 @@ private struct SurveysDashboardView: View {
             ]
         ]
         let bodyData = try JSONSerialization.data(withJSONObject: payload)
-        appLog("--- [Surveys] Fetch Team Surveys Request ---")
-        appLog("Endpoint: \(url.absoluteString)")
-        appLog("Payload(JSON):\n\(debugJSONString(from: payload))")
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -3283,25 +3274,16 @@ private struct SurveysDashboardView: View {
         request.httpBody = bodyData
 
         let (data, response) = try await URLSession.shared.data(for: request)
-        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
-        appLog("--- [Surveys] Fetch Team Surveys Response ---")
-        appLog("Status: \(statusCode)")
-        appLog("Body(JSON/Text):\n\(debugJSONString(from: data))")
         guard let httpResponse = response as? HTTPURLResponse else {
-            appLog("[Surveys] Fetch Team Surveys failed: missing HTTP response")
             throw URLError(.badServerResponse)
         }
         guard (200...299).contains(httpResponse.statusCode) else {
-            appLog("[Surveys] Fetch Team Surveys failed: HTTP \(httpResponse.statusCode)")
             throw URLError(.badServerResponse)
         }
 
         do {
             return try JSONDecoder().decode(SurveyFindResponse.self, from: data).docs
-        } catch {
-            appLog("[Surveys] Fetch Team Surveys decode failed: \(error.localizedDescription)")
-            throw error
-        }
+        } catch { throw error }
     }
 
     private func fetchCompletionCounts(for surveys: [SurveyDocument]) async -> [String: Int] {
@@ -3343,10 +3325,6 @@ private struct SurveysDashboardView: View {
 
         do {
             let bodyData = try JSONSerialization.data(withJSONObject: payload)
-            appLog("--- [Surveys] Fetch Completion Count Request ---")
-            appLog("Survey ID: \(surveyId)")
-            appLog("Endpoint: \(url.absoluteString)")
-            appLog("Payload(JSON):\n\(debugJSONString(from: payload))")
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -3362,46 +3340,17 @@ private struct SurveysDashboardView: View {
             request.httpBody = bodyData
 
             let (data, response) = try await URLSession.shared.data(for: request)
-            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
-            appLog("--- [Surveys] Fetch Completion Count Response ---")
-            appLog("Survey ID: \(surveyId)")
-            appLog("Status: \(statusCode)")
-            appLog("Body(JSON/Text):\n\(debugJSONString(from: data))")
             guard let httpResponse = response as? HTTPURLResponse,
                   (200...299).contains(httpResponse.statusCode) else {
-                appLog("[Surveys] Fetch Completion Count failed for \(surveyId): HTTP \(statusCode)")
                 return 0
             }
 
             do {
                 return try JSONDecoder().decode(SurveySubmissionsFindResponse.self, from: data).docs.count
-            } catch {
-                appLog("[Surveys] Fetch Completion Count decode failed for \(surveyId): \(error.localizedDescription)")
-                return 0
-            }
+            } catch { return 0 }
         } catch {
-            appLog("[Surveys] Fetch Completion Count request failed for \(surveyId): \(error.localizedDescription)")
             return 0
         }
-    }
-
-    private func debugJSONString(from object: Any) -> String {
-        guard JSONSerialization.isValidJSONObject(object),
-              let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
-              let text = String(data: data, encoding: .utf8) else {
-            return "{}"
-        }
-        return text
-    }
-
-    private func debugJSONString(from data: Data) -> String {
-        guard let object = try? JSONSerialization.jsonObject(with: data),
-              JSONSerialization.isValidJSONObject(object),
-              let pretty = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
-              let text = String(data: pretty, encoding: .utf8) else {
-            return String(data: data, encoding: .utf8) ?? "<non-utf8-response>"
-        }
-        return text
     }
 
     private func surveyItem(from survey: SurveyDocument, submissionSurvey: SurveyDocument, isDownloaded: Bool, completedCount: Int) -> SurveyItem {
@@ -4486,9 +4435,7 @@ private struct SurveyResponseIntroView: View {
                 questionTypes: questionTypes,
                 authenticated: true
             )
-            try logSurveyRequest(url: url, bodyData: bodyData, answers: answers, questionTypes: questionTypes)
         } catch {
-            appLog("[Surveys] Authenticated request cancelled: \(error.localizedDescription)")
             return false
         }
 
@@ -4499,15 +4446,10 @@ private struct SurveyResponseIntroView: View {
         request.httpBody = bodyData
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
-            appLog("--- [Surveys] Submit Authenticated Survey Response ---")
-            appLog("Status: \(statusCode)")
-            appLog("Body(JSON/Text):\n\(debugJSONString(from: data))")
+            let (_, response) = try await URLSession.shared.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse else { return false }
             return (200...299).contains(httpResponse.statusCode)
         } catch {
-            appLog("[Surveys] Submit Authenticated Survey failed: \(error.localizedDescription)")
             return false
         }
     }
@@ -4528,9 +4470,7 @@ private struct SurveyResponseIntroView: View {
                 questionTypes: questionTypes,
                 authenticated: false
             )
-            try logSurveyRequest(url: url, bodyData: bodyData, answers: answers, questionTypes: questionTypes)
         } catch {
-            appLog("[Surveys] Public request cancelled: \(error.localizedDescription)")
             return false
         }
 
@@ -4540,15 +4480,10 @@ private struct SurveyResponseIntroView: View {
         request.httpBody = bodyData
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
-            appLog("--- [Surveys] Submit Public Survey Response ---")
-            appLog("Status: \(statusCode)")
-            appLog("Body(JSON/Text):\n\(debugJSONString(from: data))")
+            let (_, response) = try await URLSession.shared.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse else { return false }
             return (200...299).contains(httpResponse.statusCode)
         } catch {
-            appLog("[Surveys] Submit Public Survey failed: \(error.localizedDescription)")
             return false
         }
     }
@@ -4594,23 +4529,14 @@ private struct SurveyResponseIntroView: View {
         addAuthenticationHeaders(to: &request)
         request.httpBody = bodyData
 
-        appLog("--- [Surveys] Find Existing Submission Request ---")
-        appLog("Endpoint: POST \(url.absoluteString)")
-        appLog("Body(JSON):\n\(debugJSONString(from: payload))")
-
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
-            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
-            appLog("--- [Surveys] Find Existing Submission Response ---")
-            appLog("Status: \(statusCode)")
-            appLog("Body(JSON/Text):\n\(debugJSONString(from: data))")
             guard let httpResponse = response as? HTTPURLResponse,
                   (200...299).contains(httpResponse.statusCode) else {
                 return nil
             }
             return try? JSONDecoder().decode(SurveySubmissionsFindResponse.self, from: data).docs.first
         } catch {
-            appLog("[Surveys] Find Existing Submission failed: \(error.localizedDescription)")
             return nil
         }
     }
@@ -4656,26 +4582,6 @@ private struct SurveyResponseIntroView: View {
             answers: answers,
             questionTypes: questionTypes
         )
-    }
-
-    private func logSurveyRequest(
-        url: URL,
-        bodyData: Data,
-        answers: [SurveyAnswerPayload],
-        questionTypes: [String]
-    ) throws {
-        guard let bodyText = String(data: bodyData, encoding: .utf8) else {
-            throw SurveySubmissionEncodingError.invalidJSONObject("body no es UTF-8")
-        }
-        appLog("SURVEY REQUEST URL:\n\(url.absoluteString)")
-        appLog("SURVEY REQUEST BODY:\n\(bodyText)")
-        for line in try SurveySubmissionEncoding.debugAnswerLines(
-            answers: answers,
-            questionTypes: questionTypes,
-            authenticated: false
-        ) {
-            appLog(line)
-        }
     }
 
     private func surveyParentPayload() -> [String: Any] {
@@ -4816,24 +4722,6 @@ private struct SurveyResponseIntroView: View {
         return try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
     }
 
-    private func debugJSONString(from object: Any) -> String {
-        guard JSONSerialization.isValidJSONObject(object),
-              let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
-              let text = String(data: data, encoding: .utf8) else {
-            return "{}"
-        }
-        return text
-    }
-
-    private func debugJSONString(from data: Data) -> String {
-        guard let object = try? JSONSerialization.jsonObject(with: data),
-              JSONSerialization.isValidJSONObject(object),
-              let pretty = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
-              let text = String(data: pretty, encoding: .utf8) else {
-            return String(data: data, encoding: .utf8) ?? "<non-utf8-response>"
-        }
-        return text
-    }
 
     private func canReachConfiguredServer() async -> Bool {
         let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
@@ -5504,25 +5392,6 @@ enum SurveySubmissionEncoding {
         return try encoder.encode(jsonValue)
     }
 
-    static func debugAnswerLines(
-        answers: [SurveyAnswerPayload],
-        questionTypes: [String],
-        authenticated: Bool
-    ) throws -> [String] {
-        try answers.enumerated().map { index, answer in
-            let value = authenticated ? jsonObject(answer.value) : jsonObject(answer.value)
-            guard let value,
-                  let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .sortedKeys]),
-                  let text = String(data: data, encoding: .utf8) else {
-                throw SurveySubmissionEncodingError.answerEncodingFailed(
-                    index: index,
-                    questionType: questionType(at: index, in: questionTypes)
-                )
-            }
-            return "SURVEY ANSWER \(index):\nquestionType=\(questionType(at: index, in: questionTypes))\nencodedValue=\(text)"
-        }
-    }
-
     private static func questionType(at index: Int, in questionTypes: [String]?) -> String {
         guard let questionTypes, questionTypes.indices.contains(index) else { return "unknown" }
         return questionTypes[index]
@@ -5951,14 +5820,7 @@ private struct SurveyPendingDraftSummaryView: View {
                 questionTypes: questionTypes,
                 authenticated: true
             )
-            try logSurveyRequest(
-                url: url,
-                bodyData: bodyData,
-                answers: answers,
-                questionTypes: questionTypes
-            )
         } catch {
-            appLog("[Surveys] Pending authenticated request cancelled: \(error.localizedDescription)")
             return false
         }
 
@@ -5969,15 +5831,10 @@ private struct SurveyPendingDraftSummaryView: View {
         request.httpBody = bodyData
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
-            appLog("--- [Surveys] Submit Pending Survey Response ---")
-            appLog("Status: \(statusCode)")
-            appLog("Body(JSON/Text):\n\(debugJSONString(from: data))")
+            let (_, response) = try await URLSession.shared.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse else { return false }
             return (200...299).contains(httpResponse.statusCode)
         } catch {
-            appLog("[Surveys] Submit Pending Survey failed: \(error.localizedDescription)")
             return false
         }
     }
@@ -5998,14 +5855,7 @@ private struct SurveyPendingDraftSummaryView: View {
                 questionTypes: questionTypes,
                 authenticated: false
             )
-            try logSurveyRequest(
-                url: url,
-                bodyData: bodyData,
-                answers: answers,
-                questionTypes: questionTypes
-            )
         } catch {
-            appLog("[Surveys] Pending public request cancelled: \(error.localizedDescription)")
             return false
         }
 
@@ -6133,26 +5983,6 @@ private struct SurveyPendingDraftSummaryView: View {
         }
     }
 
-    private func logSurveyRequest(
-        url: URL,
-        bodyData: Data,
-        answers: [SurveyAnswerPayload],
-        questionTypes: [String]
-    ) throws {
-        guard let bodyText = String(data: bodyData, encoding: .utf8) else {
-            throw SurveySubmissionEncodingError.invalidJSONObject("body no es UTF-8")
-        }
-        appLog("SURVEY REQUEST URL:\n\(url.absoluteString)")
-        appLog("SURVEY REQUEST BODY:\n\(bodyText)")
-        for line in try SurveySubmissionEncoding.debugAnswerLines(
-            answers: answers,
-            questionTypes: questionTypes,
-            authenticated: false
-        ) {
-            appLog(line)
-        }
-    }
-
     private func addIfNotEmpty(_ key: String, _ value: String, to payload: inout [String: Any]) {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
@@ -6176,24 +6006,6 @@ private struct SurveyPendingDraftSummaryView: View {
         return try? JSONSerialization.jsonObject(with: data)
     }
 
-    private func debugJSONString(from object: Any) -> String {
-        guard JSONSerialization.isValidJSONObject(object),
-              let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
-              let text = String(data: data, encoding: .utf8) else {
-            return "{}"
-        }
-        return text
-    }
-
-    private func debugJSONString(from data: Data) -> String {
-        guard let object = try? JSONSerialization.jsonObject(with: data),
-              JSONSerialization.isValidJSONObject(object),
-              let pretty = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
-              let text = String(data: pretty, encoding: .utf8) else {
-            return String(data: data, encoding: .utf8) ?? "<non-utf8-response>"
-        }
-        return text
-    }
 }
 
 private struct SurveyDownloadedItem: Codable, Identifiable {
