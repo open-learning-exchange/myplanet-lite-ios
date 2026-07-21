@@ -130,3 +130,8 @@
 "voices_add_preview_empty" = "Biloow qorista si aad u aragto sida codkaagu u ekaan doono";
 "voices_add_publish_button" = "Daabac codka";
 "voices_add_images_header" = "Sawirro";
+"survey_question_count_singular" = "%d su'aal";
+"survey_question_count_plural" = "%d su'aalood";
+"survey_completed_count_singular" = "%d jawaab";
+"survey_completed_count_plural" = "%d jawaabood";
+"survey_downloaded_badge" = "La soo dejiyey";

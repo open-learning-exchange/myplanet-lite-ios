@@ -130,3 +130,8 @@
 "voices_add_preview_empty" = "अपनी आवाज कैसी दिखेगी यह देखने के लिए लिखना शुरू करें";
 "voices_add_publish_button" = "आवाज प्रकाशित करें";
 "voices_add_images_header" = "चित्र";
+"survey_question_count_singular" = "%d प्रश्न";
+"survey_question_count_plural" = "%d प्रश्न";
+"survey_completed_count_singular" = "%d प्रतिक्रिया";
+"survey_completed_count_plural" = "%d प्रतिक्रियाएँ";
+"survey_downloaded_badge" = "डाउनलोड की गई";

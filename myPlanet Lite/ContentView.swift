@@ -3122,6 +3122,10 @@ private struct SurveysDashboardView: View {
                 selectedTeamName: selectedTeamName
             ) {
                 pendingDrafts = SurveyResponseDraftStore.load()
+                downloadedSurveys = SurveyDownloadedStore.load()
+                Task {
+                    await loadSurveys()
+                }
             }
         }
         .fullScreenCover(item: $selectedPendingDraft) { selection in
@@ -3405,10 +3409,10 @@ private struct SurveysDashboardView: View {
         let tab: SurveyTab = sourceSurveyId.isEmpty ? .team : .imported
         let questionKey = survey.questions.count == 1 ? "survey_question_count_singular" : "survey_question_count_plural"
         let completedKey = completedCount == 1 ? "survey_completed_count_singular" : "survey_completed_count_plural"
-        let questionText = String(format: NSLocalizedString(questionKey, comment: ""), survey.questions.count)
-        let completedText = String(format: NSLocalizedString(completedKey, comment: ""), completedCount)
+        let questionText = String(format: localizedSurveyText(questionKey), survey.questions.count)
+        let completedText = String(format: localizedSurveyText(completedKey), completedCount)
         let description = survey.description?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let downloadedText = isDownloaded ? " · \(NSLocalizedString("survey_downloaded_badge", comment: ""))" : ""
+        let downloadedText = isDownloaded ? " · \(localizedSurveyText("survey_downloaded_badge"))" : ""
 
         return SurveyItem(
             id: survey.id,
@@ -3421,6 +3425,14 @@ private struct SurveysDashboardView: View {
             metadata: "\(questionText) · \(completedText)\(downloadedText)",
             status: .new
         )
+    }
+
+    private func localizedSurveyText(_ key: String) -> String {
+        guard let path = Bundle.main.path(forResource: appLanguage, ofType: "lproj"),
+              let bundle = Bundle(path: path) else {
+            return NSLocalizedString(key, comment: "")
+        }
+        return bundle.localizedString(forKey: key, value: key, table: nil)
     }
 
     private func translateSurveysIfNeeded(_ surveys: [SurveyDocument]) async -> [SurveyDocument] {
@@ -3626,6 +3638,7 @@ private struct SurveyResponseIntroView: View {
     @State private var selectedRespondentLanguage = ""
     @State private var selectedRespondentLevel = ""
     @State private var showEmailValidationError = false
+    @State private var showPhoneValidationError = false
     @State private var textAnswers: [String: String] = [:]
     @State private var selectedSingleChoices: [String: SurveyQuestionChoice] = [:]
     @State private var selectedMultipleChoiceIDs: [String: Set<String>] = [:]
@@ -3677,16 +3690,19 @@ private struct SurveyResponseIntroView: View {
         }
         .background(Color.white.ignoresSafeArea())
         .onChange(of: includeAdditionalDetails) { _, isEnabled in
+            if isEnabled {
+                synchronizeBirthDateWithBirthYear()
+            }
             if !isEnabled, currentStep > 1 {
                 currentStep = 1
             }
         }
-        .alert(LocalizedStringKey("survey_response_pending_title"), isPresented: $showDraftSavedAlert) {
-            Button(LocalizedStringKey("ok")) {
+        .alert(localizedText("survey_response_pending_title"), isPresented: $showDraftSavedAlert) {
+            Button(localizedText("ok")) {
                 dismiss()
             }
         } message: {
-            Text(LocalizedStringKey(draftSavedMessageKey))
+            Text(localizedText(draftSavedMessageKey))
         }
     }
 
@@ -3728,7 +3744,7 @@ private struct SurveyResponseIntroView: View {
             }
 
             if survey.wasTranslatedWithAI {
-                Text(LocalizedStringKey("survey_response_translated_notice"))
+                Text(localizedText("survey_response_translated_notice"))
                     .font(.system(size: 16))
                     .foregroundColor(.black)
                     .fixedSize(horizontal: false, vertical: true)
@@ -3775,12 +3791,12 @@ private struct SurveyResponseIntroView: View {
 
     private var respondentSection: some View {
         VStack(alignment: .leading, spacing: 22) {
-            Text(LocalizedStringKey("survey_response_basic_data_title"))
+            Text(localizedText("survey_response_basic_data_title"))
                 .font(.system(size: 23, weight: .bold))
                 .foregroundColor(.black)
 
             VStack(alignment: .leading, spacing: 12) {
-                Text(LocalizedStringKey("survey_response_gender_prompt"))
+                Text(localizedText("survey_response_gender_prompt"))
                     .font(.system(size: 19))
                     .foregroundColor(.black.opacity(0.78))
 
@@ -3792,7 +3808,7 @@ private struct SurveyResponseIntroView: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                TextField(LocalizedStringKey("survey_response_birth_year"), text: $birthYear)
+                TextField(localizedText("survey_response_birth_year"), text: $birthYear)
                     .font(.system(size: 24))
                     .foregroundColor(.black)
                     .keyboardType(.numberPad)
@@ -3813,7 +3829,7 @@ private struct SurveyResponseIntroView: View {
                         .font(.system(size: 25))
                         .foregroundColor(includeAdditionalDetails ? Color("button_primary") : Color.black.opacity(0.75))
 
-                    Text(LocalizedStringKey("survey_response_additional_details"))
+                    Text(localizedText("survey_response_additional_details"))
                         .font(.system(size: 19))
                         .foregroundColor(.black)
                 }
@@ -3824,7 +3840,7 @@ private struct SurveyResponseIntroView: View {
 
     private var respondentNameSection: some View {
         VStack(alignment: .leading, spacing: 32) {
-            Text(LocalizedStringKey("survey_response_name_title"))
+            Text(localizedText("survey_response_name_title"))
                 .font(.system(size: 23, weight: .bold))
                 .foregroundColor(.black)
 
@@ -3838,12 +3854,12 @@ private struct SurveyResponseIntroView: View {
 
     private var respondentBirthDateSection: some View {
         VStack(alignment: .leading, spacing: 32) {
-            Text(LocalizedStringKey("survey_response_birth_date_title"))
+            Text(localizedText("survey_response_birth_date_title"))
                 .font(.system(size: 23, weight: .bold))
                 .foregroundColor(.black)
 
             DatePicker(
-                LocalizedStringKey("survey_response_birth_date"),
+                localizedText("survey_response_birth_date"),
                 selection: $respondentBirthDate,
                 displayedComponents: .date
             )
@@ -3858,7 +3874,7 @@ private struct SurveyResponseIntroView: View {
 
     private var respondentContactSection: some View {
         VStack(alignment: .leading, spacing: 32) {
-            Text(LocalizedStringKey("survey_response_contact_title"))
+            Text(localizedText("survey_response_contact_title"))
                 .font(.system(size: 23, weight: .bold))
                 .foregroundColor(.black)
 
@@ -3873,24 +3889,33 @@ private struct SurveyResponseIntroView: View {
                         }
 
                     if showEmailValidationError {
-                        Text(LocalizedStringKey("survey_response_email_invalid"))
+                        Text(localizedText("survey_response_email_invalid"))
                             .font(.system(size: 14, weight: .medium))
                             .foregroundColor(.red)
                     }
                 }
 
-                underlinedTextField("survey_response_phone_number", text: $respondentPhoneNumber)
-                    .keyboardType(.numberPad)
-                    .onChange(of: respondentPhoneNumber) { _, newValue in
-                        respondentPhoneNumber = newValue.filter(\.isNumber)
+                VStack(alignment: .leading, spacing: 8) {
+                    underlinedTextField("survey_response_phone_number", text: $respondentPhoneNumber)
+                        .keyboardType(.numberPad)
+                        .textContentType(.telephoneNumber)
+                        .onChange(of: respondentPhoneNumber) { _, _ in
+                            showPhoneValidationError = false
+                        }
+
+                    if showPhoneValidationError {
+                        Text(localizedText("survey_response_phone_invalid"))
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.red)
                     }
+                }
             }
         }
     }
 
     private var respondentLanguageLevelSection: some View {
         VStack(alignment: .leading, spacing: 28) {
-            Text(LocalizedStringKey("survey_response_language_level_title"))
+            Text(localizedText("survey_response_language_level_title"))
                 .font(.system(size: 23, weight: .bold))
                 .foregroundColor(.black)
 
@@ -3943,12 +3968,33 @@ private struct SurveyResponseIntroView: View {
 
     private func surveyQuestionSection(_ question: SurveyQuestion) -> some View {
         VStack(alignment: .leading, spacing: 24) {
-            Text(question.body)
+            Text(displayBody(for: question))
                 .font(.system(size: 23, weight: .bold))
                 .foregroundColor(.black)
                 .fixedSize(horizontal: false, vertical: true)
 
             questionInput(for: question)
+        }
+    }
+
+    private func displayBody(for question: SurveyQuestion) -> String {
+        guard question.normalizedType == "ratingscale" else {
+            return question.body
+        }
+
+        let maximumRating = surveyScaleMaximum(question.scaleMax)
+        let escapedMaximum = NSRegularExpression.escapedPattern(for: "\(maximumRating)")
+        let patterns = [
+            #"(?<!\d)0\s*[-–—]\s*\#(escapedMaximum)(?!\d)"#,
+            #"(?<!\d)0\s+(?:to|a)\s+\#(escapedMaximum)(?!\d)"#
+        ]
+
+        return patterns.reduce(question.body) { text, pattern in
+            text.replacingOccurrences(
+                of: pattern,
+                with: "1–\(maximumRating)",
+                options: [.regularExpression, .caseInsensitive]
+            )
         }
     }
 
@@ -4051,29 +4097,93 @@ private struct SurveyResponseIntroView: View {
     @ViewBuilder
     private func questionValidationMessage(for key: String) -> some View {
         if let messageKey = questionValidationErrors[key] {
-            Text(LocalizedStringKey(messageKey))
+            Text(localizedText(messageKey))
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(.red)
         }
     }
 
     private func ratingScaleInput(_ question: SurveyQuestion, key: String) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            let value = ratingAnswers[key, default: 0]
-            Text(value == 0 ? localizedText("survey_response_no_rating") : "\(value)")
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundColor(value == 0 ? .gray : Color("button_primary"))
-
-            Slider(
-                value: Binding(
-                    get: { Double(ratingAnswers[key, default: 0]) },
-                    set: { ratingAnswers[key] = Int($0.rounded()) }
-                ),
-                in: 0...Double(question.scaleMax ?? 5),
-                step: 1
-            )
-            .tint(Color("button_primary"))
+        let maximumRating = surveyScaleMaximum(question.scaleMax)
+        let columnCount: Int
+        switch maximumRating {
+        case 8:
+            columnCount = 4
+        case 5:
+            columnCount = 5
+        default:
+            columnCount = 3
         }
+        let columns = Array(
+            repeating: GridItem(.flexible(), spacing: 12),
+            count: columnCount
+        )
+
+        return VStack(alignment: .leading, spacing: 14) {
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(1...(maximumRating == 7 ? 6 : maximumRating), id: \.self) { rating in
+                    ratingScaleButton(rating, maximumRating: maximumRating, key: key)
+                }
+            }
+
+            if maximumRating == 7 {
+                LazyVGrid(columns: columns, spacing: 12) {
+                    Color.clear
+                        .frame(height: 68)
+                    ratingScaleButton(7, maximumRating: maximumRating, key: key)
+                    Color.clear
+                        .frame(height: 68)
+                }
+                .accessibilityElement(children: .contain)
+            }
+
+            questionValidationMessage(for: key)
+        }
+    }
+
+    private func ratingScaleButton(_ rating: Int, maximumRating: Int, key: String) -> some View {
+        let isSelected = ratingAnswers[key] == rating
+
+        return Button {
+            ratingAnswers[key] = rating
+            questionValidationErrors[key] = nil
+        } label: {
+            Text("\(rating)")
+                .font(.system(size: 24, weight: isSelected ? .semibold : .regular))
+                .foregroundColor(.black)
+                .frame(maxWidth: .infinity)
+                .frame(height: 68)
+                .background(ratingScaleColor(for: rating, maximumRating: maximumRating))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(
+                            isSelected ? Color("button_primary") : Color.clear,
+                            lineWidth: 3
+                        )
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(rating)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func ratingScaleColor(for rating: Int, maximumRating: Int) -> Color {
+        let colors: [Color] = [
+            Color(red: 0.94, green: 0.72, blue: 0.87),
+            Color(red: 0.95, green: 0.77, blue: 0.85),
+            Color(red: 0.96, green: 0.81, blue: 0.82),
+            Color(red: 0.97, green: 0.84, blue: 0.79),
+            Color(red: 0.98, green: 0.89, blue: 0.78),
+            Color(red: 0.99, green: 0.94, blue: 0.78),
+            Color(red: 0.94, green: 0.93, blue: 0.76),
+            Color(red: 0.87, green: 0.91, blue: 0.79),
+            Color(red: 0.80, green: 0.90, blue: 0.83)
+        ]
+        guard maximumRating > 1 else { return colors[0] }
+        let normalizedPosition = Double(rating - 1) / Double(maximumRating - 1)
+        let colorIndex = Int((normalizedPosition * Double(colors.count - 1)).rounded())
+        return colors[min(max(colorIndex, 0), colors.count - 1)]
     }
 
     private func selectedMultipleContainsOther(_ question: SurveyQuestion, key: String) -> Bool {
@@ -4097,7 +4207,7 @@ private struct SurveyResponseIntroView: View {
 
     private func underlinedTextField(_ key: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField(LocalizedStringKey(key), text: text)
+            TextField(localizedText(key), text: text)
                 .font(.system(size: 24))
                 .foregroundColor(.black)
                 .textInputAutocapitalization(.words)
@@ -4117,7 +4227,7 @@ private struct SurveyResponseIntroView: View {
                     .font(.system(size: 27))
                     .foregroundColor(selectedGender == gender ? Color("button_primary") : Color.black.opacity(0.72))
 
-                Text(LocalizedStringKey(gender.title))
+                Text(localizedText(gender.title))
                     .font(.system(size: 19))
                     .foregroundColor(.black)
             }
@@ -4130,7 +4240,7 @@ private struct SurveyResponseIntroView: View {
             Button {
                 moveToPreviousStep()
             } label: {
-                Text(LocalizedStringKey("survey_response_previous"))
+                Text(localizedText("survey_response_previous"))
                     .font(.system(size: 18, weight: .medium))
                     .foregroundColor(currentStep == 1 ? .gray : .white)
                     .frame(maxWidth: .infinity)
@@ -4152,7 +4262,7 @@ private struct SurveyResponseIntroView: View {
                         ProgressView()
                             .tint(.white)
                     } else {
-                        Text(LocalizedStringKey(isLastStep ? "survey_response_submit" : "survey_response_next"))
+                        Text(localizedText(isLastStep ? "survey_response_submit" : "survey_response_next"))
                             .font(.system(size: 18, weight: .semibold))
                     }
                 }
@@ -4181,13 +4291,17 @@ private struct SurveyResponseIntroView: View {
 
     private func moveToNextStep() {
         if currentStep == 1, includeAdditionalDetails {
+            synchronizeBirthDateWithBirthYear()
             currentStep = 2
             return
         }
 
-        if currentStep == 4, !isEmailValidIfPresent {
-            showEmailValidationError = true
-            return
+        if currentStep == 4 {
+            showEmailValidationError = !isEmailValidIfPresent
+            showPhoneValidationError = !isPhoneValidIfPresent
+            if showEmailValidationError || showPhoneValidationError {
+                return
+            }
         }
 
         if let question = questionForCurrentStep, !validateQuestionAnswer(question) {
@@ -4197,6 +4311,30 @@ private struct SurveyResponseIntroView: View {
         if currentStep < totalSteps {
             currentStep += 1
         }
+    }
+
+    private func synchronizeBirthDateWithBirthYear() {
+        let calendar = Calendar.current
+        let currentYear = calendar.component(.year, from: Date())
+        guard let year = Int(birthYear),
+              (1900...currentYear).contains(year) else {
+            return
+        }
+
+        let existingComponents = calendar.dateComponents([.month, .day], from: respondentBirthDate)
+        let month = existingComponents.month ?? 1
+        var components = DateComponents(year: year, month: month, day: 1)
+        guard let firstDayOfMonth = calendar.date(from: components),
+              let validDays = calendar.range(of: .day, in: .month, for: firstDayOfMonth) else {
+            return
+        }
+
+        components.day = min(existingComponents.day ?? 1, validDays.count)
+        guard let synchronizedDate = calendar.date(from: components) else {
+            return
+        }
+
+        respondentBirthDate = synchronizedDate
     }
 
     private var questionForCurrentStep: SurveyQuestion? {
@@ -4221,8 +4359,7 @@ private struct SurveyResponseIntroView: View {
 
         switch question.normalizedType {
         case "textarea", "input":
-            if !question.isOptionalSurveyQuestion,
-               textAnswers[key, default: ""].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if textAnswers[key, default: ""].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 questionValidationErrors[key] = "survey_response_answer_required"
                 return false
             }
@@ -4253,7 +4390,8 @@ private struct SurveyResponseIntroView: View {
                 return false
             }
         case "ratingscale":
-            if !question.isOptionalSurveyQuestion, ratingAnswers[key, default: 0] == 0 {
+            let rating = ratingAnswers[key, default: 0]
+            if !(1...surveyScaleMaximum(question.scaleMax)).contains(rating) {
                 questionValidationErrors[key] = "survey_response_answer_required"
                 return false
             }
@@ -4308,6 +4446,7 @@ private struct SurveyResponseIntroView: View {
         isSubmitting = false
 
         if didSubmit {
+            onDraftSaved()
             draftSavedMessageKey = "survey_response_submitted"
             showDraftSavedAlert = true
         } else {
@@ -4331,23 +4470,33 @@ private struct SurveyResponseIntroView: View {
 
     private func submitAuthenticatedSurvey(answers: [SurveyAnswerPayload]) async -> Bool {
         let existingSubmission = await fetchExistingSubmissionIfNeeded()
-        let payload = authenticatedSubmissionPayload(answers: answers, existingSubmission: existingSubmission)
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: payload, options: []) else {
+        let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
+        guard let url = URL(string: "\(baseHost)db/submissions") else { return false }
+        let questionTypes = submissionSurvey.questions.map(\.normalizedType)
+        let payload: [String: Any]
+        let bodyData: Data
+        do {
+            payload = try authenticatedSubmissionPayload(
+                answers: answers,
+                existingSubmission: existingSubmission,
+                questionTypes: questionTypes
+            )
+            bodyData = try SurveySubmissionEncoding.encodeAndValidate(
+                body: payload,
+                questionTypes: questionTypes,
+                authenticated: true
+            )
+            try logSurveyRequest(url: url, bodyData: bodyData, answers: answers, questionTypes: questionTypes)
+        } catch {
+            appLog("[Surveys] Authenticated request cancelled: \(error.localizedDescription)")
             return false
         }
 
-        let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
-        guard let url = URL(string: "\(baseHost)db/submissions") else { return false }
-
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
         addAuthenticationHeaders(to: &request)
         request.httpBody = bodyData
-
-        appLog("--- [Surveys] Submit Authenticated Survey Request ---")
-        appLog("Endpoint: POST \(url.absoluteString)")
-        appLog("Body(JSON):\n\(debugJSONString(from: payload))")
 
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -4364,24 +4513,31 @@ private struct SurveyResponseIntroView: View {
     }
 
     private func submitPublicSurvey(answers: [SurveyAnswerPayload]) async -> Bool {
-        let payload: [String: Any] = [
-            "answers": answers.compactMap { jsonObject(from: $0.value) }
-        ]
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: payload, options: []) else {
-            return false
-        }
-
         let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
         guard let url = URL(string: "\(baseHost)api/public/surveys/\(selectedTeamId)/\(survey.id)/submissions") else { return false }
+        let questionTypes = submissionSurvey.questions.map(\.normalizedType)
+        let payload: [String: Any]
+        let bodyData: Data
+        do {
+            payload = try SurveySubmissionEncoding.publicBody(
+                answers: answers,
+                questionTypes: questionTypes
+            )
+            bodyData = try SurveySubmissionEncoding.encodeAndValidate(
+                body: payload,
+                questionTypes: questionTypes,
+                authenticated: false
+            )
+            try logSurveyRequest(url: url, bodyData: bodyData, answers: answers, questionTypes: questionTypes)
+        } catch {
+            appLog("[Surveys] Public request cancelled: \(error.localizedDescription)")
+            return false
+        }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = bodyData
-
-        appLog("--- [Surveys] Submit Public Survey Request ---")
-        appLog("Endpoint: POST \(url.absoluteString)")
-        appLog("Body(JSON):\n\(debugJSONString(from: payload))")
 
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -4459,14 +4615,18 @@ private struct SurveyResponseIntroView: View {
         }
     }
 
-    private func authenticatedSubmissionPayload(answers: [SurveyAnswerPayload], existingSubmission: SurveySubmissionSummary?) -> [String: Any] {
+    private func authenticatedSubmissionPayload(
+        answers: [SurveyAnswerPayload],
+        existingSubmission: SurveySubmissionSummary?,
+        questionTypes: [String]
+    ) throws -> [String: Any] {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         let parentId = submissionSurvey.courseId?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
             ? "\(submissionSurvey.id)@\(submissionSurvey.courseId ?? "")"
             : submissionSurvey.id
         let submissionType = submissionSurvey.isExam ? "exam" : "survey"
 
-        var payload: [String: Any] = [
+        var fields: [String: Any] = [
             "type": submissionType,
             "parentId": parentId,
             "parent": surveyParentPayload(),
@@ -4476,7 +4636,6 @@ private struct SurveyResponseIntroView: View {
                 "name": selectedTeamName,
                 "type": "local"
             ],
-            "answers": answers.compactMap { jsonObject(from: $0) },
             "grade": answers.reduce(0) { $0 + $1.grade },
             "status": "complete",
             "startTime": now,
@@ -4487,12 +4646,36 @@ private struct SurveyResponseIntroView: View {
             "customDeviceName": UIDevice.current.name
         ]
         if let id = existingSubmission?.id, !id.isEmpty {
-            payload["_id"] = id
+            fields["_id"] = id
         }
         if let rev = existingSubmission?.rev, !rev.isEmpty {
-            payload["_rev"] = rev
+            fields["_rev"] = rev
         }
-        return payload
+        return try SurveySubmissionEncoding.authenticatedBody(
+            fields: fields,
+            answers: answers,
+            questionTypes: questionTypes
+        )
+    }
+
+    private func logSurveyRequest(
+        url: URL,
+        bodyData: Data,
+        answers: [SurveyAnswerPayload],
+        questionTypes: [String]
+    ) throws {
+        guard let bodyText = String(data: bodyData, encoding: .utf8) else {
+            throw SurveySubmissionEncodingError.invalidJSONObject("body no es UTF-8")
+        }
+        appLog("SURVEY REQUEST URL:\n\(url.absoluteString)")
+        appLog("SURVEY REQUEST BODY:\n\(bodyText)")
+        for line in try SurveySubmissionEncoding.debugAnswerLines(
+            answers: answers,
+            questionTypes: questionTypes,
+            authenticated: false
+        ) {
+            appLog(line)
+        }
     }
 
     private func surveyParentPayload() -> [String: Any] {
@@ -4523,7 +4706,8 @@ private struct SurveyResponseIntroView: View {
     private func choicePayload(_ choice: SurveyQuestionChoice) -> [String: Any] {
         [
             "id": choice.id,
-            "text": choice.text
+            "text": choice.text,
+            "isOther": choice.isOther
         ]
     }
 
@@ -4629,7 +4813,7 @@ private struct SurveyResponseIntroView: View {
 
     private func jsonObject<T: Encodable>(from value: T) -> Any? {
         guard let data = try? JSONEncoder().encode(value) else { return nil }
-        return try? JSONSerialization.jsonObject(with: data)
+        return try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
     }
 
     private func debugJSONString(from object: Any) -> String {
@@ -4702,7 +4886,7 @@ private struct SurveyResponseIntroView: View {
         case "ratingscale":
             return .text("\(ratingAnswers[key, default: 0])")
         default:
-            return .text(textAnswers[key, default: ""])
+            return .text(SurveySubmissionEncoding.trimmedText(textAnswers[key, default: ""]))
         }
     }
 
@@ -4730,9 +4914,13 @@ private struct SurveyResponseIntroView: View {
     private func otherChoice(for key: String) -> SurveyQuestionChoice {
         SurveyQuestionChoice(
             id: SurveyQuestionChoice.other.id,
-            text: otherChoiceTexts[key, default: ""].trimmingCharacters(in: .whitespacesAndNewlines),
+            text: otherChoiceText(for: key),
             isOther: true
         )
+    }
+
+    private func otherChoiceText(for key: String) -> String {
+        SurveySubmissionEncoding.trimmedText(otherChoiceTexts[key, default: ""])
     }
 
     private var isEmailValidIfPresent: Bool {
@@ -4740,6 +4928,13 @@ private struct SurveyResponseIntroView: View {
         guard !trimmedEmail.isEmpty else { return true }
         let pattern = #"^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$"#
         return trimmedEmail.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    private var isPhoneValidIfPresent: Bool {
+        guard !respondentPhoneNumber.isEmpty else { return true }
+        return respondentPhoneNumber.unicodeScalars.allSatisfy {
+            CharacterSet.decimalDigits.contains($0) && $0.isASCII
+        }
     }
 
     private var selectedLanguageDisplayName: String? {
@@ -4835,11 +5030,18 @@ private struct SurveyResponseIntroView: View {
     }
 
     private func localizedText(_ key: String) -> String {
-        guard let path = Bundle.main.path(forResource: appLanguage, ofType: "lproj"),
-              let bundle = Bundle(path: path) else {
-            return NSLocalizedString(key, comment: "")
+        if let path = Bundle.main.path(forResource: appLanguage, ofType: "lproj"),
+           let bundle = Bundle(path: path) {
+            let localized = bundle.localizedString(forKey: key, value: key, table: nil)
+            if localized != key {
+                return localized
+            }
         }
-        return bundle.localizedString(forKey: key, value: nil, table: nil)
+        if let path = Bundle.main.path(forResource: "en", ofType: "lproj"),
+           let bundle = Bundle(path: path) {
+            return bundle.localizedString(forKey: key, value: key, table: nil)
+        }
+        return NSLocalizedString(key, comment: "")
     }
 }
 
@@ -5127,7 +5329,7 @@ private extension SurveyQuestion {
     }
 }
 
-private struct SurveyQuestionChoice: Codable, Identifiable, Hashable {
+struct SurveyQuestionChoice: Codable, Identifiable, Hashable {
     let id: String
     let text: String
     let isOther: Bool
@@ -5183,14 +5385,237 @@ private struct SurveyQuestionChoice: Codable, Identifiable, Hashable {
     }
 }
 
-private struct SurveyAnswerPayload: Codable {
+struct SurveyAnswerPayload: Codable {
     let value: SurveyAnswerValue
     let mistakes: Int
     let passed: Bool
     let grade: Int
 }
 
-private enum SurveyAnswerValue: Codable {
+enum SurveySubmissionEncodingError: LocalizedError {
+    case answerEncodingFailed(index: Int, questionType: String)
+    case invalidJSONObject(String)
+    case missingAuthenticatedValue(index: Int, questionType: String)
+    case nullAnswer(index: Int, questionType: String)
+    case answerCountMismatch(expected: Int, actual: Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .answerEncodingFailed(let index, let type):
+            return "No se pudo codificar la respuesta \(index) (question.type=\(type))."
+        case .invalidJSONObject(let detail):
+            return "El body de la survey contiene JSON no válido: \(detail)"
+        case .missingAuthenticatedValue(let index, let type):
+            return "La respuesta autenticada \(index) (question.type=\(type)) no contiene value."
+        case .nullAnswer(let index, let type):
+            return "La respuesta \(index) (question.type=\(type)) se convirtió en null."
+        case .answerCountMismatch(let expected, let actual):
+            return "Cantidad de respuestas inválida. Esperadas: \(expected), recibidas: \(actual)."
+        }
+    }
+}
+
+enum SurveySubmissionEncoding {
+    static func trimmedText(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func authenticatedAnswers(
+        _ answers: [SurveyAnswerPayload],
+        questionTypes: [String]? = nil
+    ) throws -> [Any] {
+        try answers.enumerated().map { index, answer in
+            guard let object = jsonObject(answer) else {
+                throw SurveySubmissionEncodingError.answerEncodingFailed(
+                    index: index,
+                    questionType: questionType(at: index, in: questionTypes)
+                )
+            }
+            return object
+        }
+    }
+
+    static func publicBody(
+        answers: [SurveyAnswerPayload],
+        questionTypes: [String]? = nil
+    ) throws -> [String: Any] {
+        let values = try answers.enumerated().map { index, answer in
+            guard let object = jsonObject(answer.value) else {
+                throw SurveySubmissionEncodingError.answerEncodingFailed(
+                    index: index,
+                    questionType: questionType(at: index, in: questionTypes)
+                )
+            }
+            return object
+        }
+        return ["answers": values]
+    }
+
+    static func authenticatedBody(
+        fields: [String: Any],
+        answers: [SurveyAnswerPayload],
+        questionTypes: [String]? = nil
+    ) throws -> [String: Any] {
+        var body = fields
+        body["answers"] = try authenticatedAnswers(answers, questionTypes: questionTypes)
+        return body
+    }
+
+    static func encodeAndValidate(
+        body: [String: Any],
+        questionTypes: [String],
+        authenticated: Bool
+    ) throws -> Data {
+        guard let answers = body["answers"] as? [Any] else {
+            throw SurveySubmissionEncodingError.invalidJSONObject("answers no es un array")
+        }
+        guard answers.count == questionTypes.count else {
+            throw SurveySubmissionEncodingError.answerCountMismatch(
+                expected: questionTypes.count,
+                actual: answers.count
+            )
+        }
+
+        for (index, answer) in answers.enumerated() {
+            let type = questionType(at: index, in: questionTypes)
+            if answer is NSNull {
+                throw SurveySubmissionEncodingError.nullAnswer(index: index, questionType: type)
+            }
+            let value: Any
+            if authenticated {
+                guard let wrapper = answer as? [String: Any], wrapper["value"] != nil else {
+                    throw SurveySubmissionEncodingError.missingAuthenticatedValue(index: index, questionType: type)
+                }
+                guard let wrappedValue = wrapper["value"], !(wrappedValue is NSNull) else {
+                    throw SurveySubmissionEncodingError.nullAnswer(index: index, questionType: type)
+                }
+                value = wrappedValue
+            } else {
+                value = answer
+            }
+            try validate(value: value, questionType: type, index: index)
+        }
+
+        let jsonValue = try SurveyJSONValue(any: body)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try encoder.encode(jsonValue)
+    }
+
+    static func debugAnswerLines(
+        answers: [SurveyAnswerPayload],
+        questionTypes: [String],
+        authenticated: Bool
+    ) throws -> [String] {
+        try answers.enumerated().map { index, answer in
+            let value = authenticated ? jsonObject(answer.value) : jsonObject(answer.value)
+            guard let value,
+                  let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .sortedKeys]),
+                  let text = String(data: data, encoding: .utf8) else {
+                throw SurveySubmissionEncodingError.answerEncodingFailed(
+                    index: index,
+                    questionType: questionType(at: index, in: questionTypes)
+                )
+            }
+            return "SURVEY ANSWER \(index):\nquestionType=\(questionType(at: index, in: questionTypes))\nencodedValue=\(text)"
+        }
+    }
+
+    private static func questionType(at index: Int, in questionTypes: [String]?) -> String {
+        guard let questionTypes, questionTypes.indices.contains(index) else { return "unknown" }
+        return questionTypes[index]
+    }
+
+    private static func validate(value: Any, questionType: String, index: Int) throws {
+        switch questionType.lowercased() {
+        case "input", "textarea", "ratingscale":
+            guard value is String else {
+                throw SurveySubmissionEncodingError.invalidJSONObject(
+                    "respuesta \(index) (\(questionType)) debe ser String"
+                )
+            }
+        case "select":
+            guard let option = value as? [String: Any] else {
+                throw SurveySubmissionEncodingError.invalidJSONObject(
+                    "respuesta \(index) (select) debe ser un objeto"
+                )
+            }
+            try validateOption(option, index: index)
+        case "selectmultiple":
+            guard let options = value as? [[String: Any]] else {
+                throw SurveySubmissionEncodingError.invalidJSONObject(
+                    "respuesta \(index) (selectMultiple) debe ser un array de objetos"
+                )
+            }
+            for option in options {
+                try validateOption(option, index: index)
+            }
+        default:
+            throw SurveySubmissionEncodingError.invalidJSONObject(
+                "question.type no soportado en respuesta \(index): \(questionType)"
+            )
+        }
+    }
+
+    private static func validateOption(_ option: [String: Any], index: Int) throws {
+        guard option["id"] is String,
+              option["text"] is String,
+              option["isOther"] is Bool else {
+            throw SurveySubmissionEncodingError.invalidJSONObject(
+                "opción inválida en respuesta \(index); requiere id, text e isOther"
+            )
+        }
+    }
+
+    private static func jsonObject<T: Encodable>(_ value: T) -> Any? {
+        guard let data = try? JSONEncoder().encode(value) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+    }
+}
+
+enum SurveyJSONValue: Codable {
+    case string(String)
+    case number(Double)
+    case bool(Bool)
+    case object([String: SurveyJSONValue])
+    case array([SurveyJSONValue])
+    case null
+
+    init(any value: Any) throws {
+        switch value {
+        case let value as String: self = .string(value)
+        case let value as Bool: self = .bool(value)
+        case let value as Int: self = .number(Double(value))
+        case let value as Int64: self = .number(Double(value))
+        case let value as Double: self = .number(value)
+        case let value as [Any]: self = .array(try value.map(SurveyJSONValue.init(any:)))
+        case let value as [String: Any]:
+            self = .object(try value.mapValues(SurveyJSONValue.init(any:)))
+        case is NSNull: self = .null
+        default:
+            throw SurveySubmissionEncodingError.invalidJSONObject(String(describing: type(of: value)))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .string(let value): try container.encode(value)
+        case .number(let value): try container.encode(value)
+        case .bool(let value): try container.encode(value)
+        case .object(let value): try container.encode(value)
+        case .array(let value): try container.encode(value)
+        case .null: try container.encodeNil()
+        }
+    }
+}
+
+func surveyScaleMaximum(_ scaleMax: Int?) -> Int {
+    guard let scaleMax, scaleMax > 0 else { return 9 }
+    return scaleMax
+}
+
+enum SurveyAnswerValue: Codable {
     case text(String)
     case choice(SurveyQuestionChoice)
     case choices([SurveyQuestionChoice])
@@ -5764,20 +6189,90 @@ private struct MarkdownPreservingLineBreaksText: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 4) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 if line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Spacer()
-                        .frame(height: 12)
+                        .frame(height: 6)
                 } else {
-                    Text(VoiceUIHelper.markdownText(from: line))
-                        .font(font)
-                        .foregroundColor(color)
-                        .fixedSize(horizontal: false, vertical: true)
+                    markdownLine(line)
                 }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private func markdownLine(_ line: String) -> some View {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+
+        if let heading = headingContent(from: trimmed) {
+            Text(VoiceUIHelper.markdownText(from: heading.text))
+                .font(heading.level == 1 ? .headline : font.weight(.semibold))
+                .foregroundColor(color)
+                .padding(.top, heading.level == 1 ? 4 : 2)
+        } else if let item = unorderedListContent(from: trimmed) {
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Text("•")
+                Text(VoiceUIHelper.markdownText(from: item))
+            }
+            .font(font)
+            .foregroundColor(color)
+            .padding(.leading, 4)
+        } else if let item = orderedListContent(from: trimmed) {
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Text(item.marker)
+                    .fontWeight(.semibold)
+                Text(VoiceUIHelper.markdownText(from: item.text))
+            }
+            .font(font)
+            .foregroundColor(color)
+            .padding(.leading, 4)
+        } else if trimmed.hasPrefix(">") {
+            HStack(alignment: .top, spacing: 8) {
+                Rectangle()
+                    .fill(color.opacity(0.35))
+                    .frame(width: 3)
+                Text(VoiceUIHelper.markdownText(from: String(trimmed.dropFirst()).trimmingCharacters(in: .whitespaces)))
+                    .italic()
+            }
+            .font(font)
+            .foregroundColor(color)
+            .padding(.vertical, 2)
+        } else {
+            Text(VoiceUIHelper.markdownText(from: line))
+                .font(font)
+                .foregroundColor(color)
+        }
+    }
+
+    private func headingContent(from line: String) -> (level: Int, text: String)? {
+        let markerCount = line.prefix(while: { $0 == "#" }).count
+        guard (1...6).contains(markerCount),
+              line.dropFirst(markerCount).first == " " else {
+            return nil
+        }
+        return (markerCount, String(line.dropFirst(markerCount + 1)))
+    }
+
+    private func unorderedListContent(from line: String) -> String? {
+        for marker in ["- ", "* ", "+ "] where line.hasPrefix(marker) {
+            return String(line.dropFirst(marker.count))
+        }
+        return nil
+    }
+
+    private func orderedListContent(from line: String) -> (marker: String, text: String)? {
+        guard let separator = line.firstIndex(of: "."),
+              separator != line.startIndex,
+              line[..<separator].allSatisfy(\.isNumber) else {
+            return nil
+        }
+        let textStart = line.index(after: separator)
+        guard textStart < line.endIndex, line[textStart] == " " else {
+            return nil
+        }
+        return (String(line[...separator]), String(line[line.index(after: textStart)...]))
     }
 }
 

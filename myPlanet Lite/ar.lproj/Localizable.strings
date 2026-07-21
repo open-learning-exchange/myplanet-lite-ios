@@ -130,3 +130,8 @@
 "voices_add_preview_empty" = "ابدأ الكتابة لترى كيف سيبدو صوتك";
 "voices_add_publish_button" = "نشر الصوت";
 "voices_add_images_header" = "الصور";
+"survey_question_count_singular" = "سؤال واحد";
+"survey_question_count_plural" = "%d أسئلة";
+"survey_completed_count_singular" = "استجابة واحدة";
+"survey_completed_count_plural" = "%d استجابات";
+"survey_downloaded_badge" = "تم التنزيل";

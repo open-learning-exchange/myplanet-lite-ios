@@ -130,3 +130,8 @@
 "voices_add_preview_empty" = "Comece a escrever para ver como sua voz ficará";
 "voices_add_publish_button" = "Publicar voz";
 "voices_add_images_header" = "Imagens";
+"survey_question_count_singular" = "%d pergunta";
+"survey_question_count_plural" = "%d perguntas";
+"survey_completed_count_singular" = "%d resposta";
+"survey_completed_count_plural" = "%d respostas";
+"survey_downloaded_badge" = "Baixada";
