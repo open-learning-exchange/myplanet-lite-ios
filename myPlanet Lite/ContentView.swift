@@ -5590,9 +5590,20 @@ enum SurveyJSONValue: Codable {
         case let value as Int: self = .number(Double(value))
         case let value as Int64: self = .number(Double(value))
         case let value as Double: self = .number(value)
-        case let value as [Any]: self = .array(try value.map(SurveyJSONValue.init(any:)))
+        case let value as [Any]:
+            var encodedValues: [SurveyJSONValue] = []
+            encodedValues.reserveCapacity(value.count)
+            for element in value {
+                encodedValues.append(try SurveyJSONValue(any: element))
+            }
+            self = .array(encodedValues)
         case let value as [String: Any]:
-            self = .object(try value.mapValues(SurveyJSONValue.init(any:)))
+            var encodedValues: [String: SurveyJSONValue] = [:]
+            encodedValues.reserveCapacity(value.count)
+            for (key, element) in value {
+                encodedValues[key] = try SurveyJSONValue(any: element)
+            }
+            self = .object(encodedValues)
         case is NSNull: self = .null
         default:
             throw SurveySubmissionEncodingError.invalidJSONObject(String(describing: type(of: value)))
