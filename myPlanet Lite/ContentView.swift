@@ -4359,7 +4359,7 @@ private struct SurveyResponseIntroView: View {
 
         switch question.normalizedType {
         case "textarea", "input":
-            if textAnswers[key, default: ""].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if SurveySubmissionEncoding.trimmedText(textAnswers[key, default: ""]).isEmpty {
                 questionValidationErrors[key] = "survey_response_answer_required"
                 return false
             }
@@ -4885,6 +4885,8 @@ private struct SurveyResponseIntroView: View {
             return .choices(selectedMultipleChoices(for: question, submissionQuestion: submissionQuestion))
         case "ratingscale":
             return .text("\(ratingAnswers[key, default: 0])")
+        case "input", "textarea":
+            return .text(SurveySubmissionEncoding.trimmedText(textAnswers[key, default: ""]))
         default:
             return .text(SurveySubmissionEncoding.trimmedText(textAnswers[key, default: ""]))
         }
@@ -5922,19 +5924,38 @@ private struct SurveyPendingDraftSummaryView: View {
     }
 
     private func submitAuthenticatedSurvey() async -> Bool {
-        let payload = authenticatedSubmissionPayload()
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: payload, options: []) else { return false }
         let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
         guard let url = URL(string: "\(baseHost)db/submissions") else { return false }
+        let questionTypes = draft.submissionSurvey.questions.map(\.normalizedType)
+        let payload: [String: Any]
+        let bodyData: Data
+        do {
+            payload = try SurveySubmissionEncoding.authenticatedBody(
+                fields: authenticatedSubmissionPayload(),
+                answers: answers,
+                questionTypes: questionTypes
+            )
+            bodyData = try SurveySubmissionEncoding.encodeAndValidate(
+                body: payload,
+                questionTypes: questionTypes,
+                authenticated: true
+            )
+            try logSurveyRequest(
+                url: url,
+                bodyData: bodyData,
+                answers: answers,
+                questionTypes: questionTypes
+            )
+        } catch {
+            appLog("[Surveys] Pending authenticated request cancelled: \(error.localizedDescription)")
+            return false
+        }
+
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
         addAuthenticationHeaders(to: &request)
         request.httpBody = bodyData
-
-        appLog("--- [Surveys] Submit Pending Survey Request ---")
-        appLog("Endpoint: POST \(url.absoluteString)")
-        appLog("Body(JSON):\n\(debugJSONString(from: payload))")
 
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -5951,12 +5972,32 @@ private struct SurveyPendingDraftSummaryView: View {
     }
 
     private func submitPublicSurvey() async -> Bool {
-        let payload: [String: Any] = [
-            "answers": answers.compactMap { jsonObject(from: $0.value) }
-        ]
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: payload, options: []) else { return false }
         let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
         guard let url = URL(string: "\(baseHost)api/public/surveys/\(draft.teamId)/\(draft.submissionSurvey.id)/submissions") else { return false }
+        let questionTypes = draft.submissionSurvey.questions.map(\.normalizedType)
+        let payload: [String: Any]
+        let bodyData: Data
+        do {
+            payload = try SurveySubmissionEncoding.publicBody(
+                answers: answers,
+                questionTypes: questionTypes
+            )
+            bodyData = try SurveySubmissionEncoding.encodeAndValidate(
+                body: payload,
+                questionTypes: questionTypes,
+                authenticated: false
+            )
+            try logSurveyRequest(
+                url: url,
+                bodyData: bodyData,
+                answers: answers,
+                questionTypes: questionTypes
+            )
+        } catch {
+            appLog("[Surveys] Pending public request cancelled: \(error.localizedDescription)")
+            return false
+        }
+
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -5983,7 +6024,6 @@ private struct SurveyPendingDraftSummaryView: View {
                 "name": draft.teamName,
                 "type": "local"
             ],
-            "answers": answers.compactMap { jsonObject(from: $0) },
             "grade": answers.reduce(0) { $0 + $1.grade },
             "status": "complete",
             "startTime": now,
@@ -6079,6 +6119,26 @@ private struct SurveyPendingDraftSummaryView: View {
            !rememberedPassword.isEmpty,
            let encoded = "\(username):\(rememberedPassword)".data(using: .utf8)?.base64EncodedString() {
             request.setValue("Basic \(encoded)", forHTTPHeaderField: "Authorization")
+        }
+    }
+
+    private func logSurveyRequest(
+        url: URL,
+        bodyData: Data,
+        answers: [SurveyAnswerPayload],
+        questionTypes: [String]
+    ) throws {
+        guard let bodyText = String(data: bodyData, encoding: .utf8) else {
+            throw SurveySubmissionEncodingError.invalidJSONObject("body no es UTF-8")
+        }
+        appLog("SURVEY REQUEST URL:\n\(url.absoluteString)")
+        appLog("SURVEY REQUEST BODY:\n\(bodyText)")
+        for line in try SurveySubmissionEncoding.debugAnswerLines(
+            answers: answers,
+            questionTypes: questionTypes,
+            authenticated: false
+        ) {
+            appLog(line)
         }
     }
 
