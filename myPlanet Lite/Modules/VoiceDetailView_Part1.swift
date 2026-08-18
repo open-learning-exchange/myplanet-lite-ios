@@ -96,6 +96,27 @@ extension VoiceDetailView {
             } message: {
                 Text(aiGenerationError ?? "")
             }
+            .confirmationDialog(
+                "delete_voice_confirm_title",
+                isPresented: $showDeleteConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("delete", role: .destructive) {
+                    Task { await deleteCurrentVoice() }
+                }
+                .disabled(isDeletingVoice)
+                Button("cancel", role: .cancel) {}
+            } message: {
+                Text("delete_voice_confirm_message")
+            }
+            .alert("voice_delete_result_title", isPresented: Binding(
+                get: { deletionErrorMessage != nil },
+                set: { if !$0 { deletionErrorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) { deletionErrorMessage = nil }
+            } message: {
+                Text(deletionErrorMessage ?? "")
+            }
         }
     }
     var mainPostSection: some View {
@@ -139,11 +160,15 @@ extension VoiceDetailView {
                         voiceToEdit = post
                     }
                 }
-                barDivider
-                let isAuthor = post.username == username
-                actionButton(icon: "Icon_Action_Delete", isDisabled: !isAuthor) {
-                    onDelete(post)
-                    dismiss()
+                if canDeletePost {
+                    barDivider
+                    if isDeletingVoice {
+                        ProgressView().controlSize(.small).frame(maxWidth: .infinity)
+                    } else {
+                        actionButton(icon: "Icon_Action_Delete") {
+                            showDeleteConfirmation = true
+                        }
+                    }
                 }
                 barDivider
                 actionButton(icon: "Icon_Action_Share") {

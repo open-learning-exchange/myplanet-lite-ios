@@ -118,7 +118,7 @@
 "voices_source_team" = "فريقي";
 "voices_no_voices_found" = "لم يتم العثور على أصوات";
 "delete_voice_confirm_title" = "حذف الصوت";
-"delete_voice_confirm_message" = "هل أنت متأكد أنك تريد حذف هذا المنشور؟";
+"delete_voice_confirm_message" = "هل تريد حذف هذا الصوت؟";
 "delete" = "حذف";
 "survey_pending_delete_title" = "حذف الرد المعلّق";
 "survey_pending_delete_message" = "هل تريد حذف هذا الرد؟ لن يمكن استعادته أو إرساله لاحقًا.";
@@ -140,3 +140,13 @@
 "voices_edit_title" = "تعديل الصوت";
 "voices_edit_save" = "حفظ التغييرات";
 "voices_edit_error" = "تعذر تعديل الصوت";
+"voice_delete_result_title" = "حذف الصوت";
+"voice_delete_success" = "تم حذف الصوت بنجاح.";
+"voice_delete_session_expired" = "انتهت صلاحية الجلسة أو ليس لديك إذن.";
+"voice_delete_not_found" = "تم حذف الصوت بالفعل أو أنه غير موجود.";
+"voice_delete_conflict" = "تغير الصوت على الخادم. حدّث وحاول مرة أخرى.";
+"voice_delete_server_error" = "خطأ في الخادم (%d). حاول مرة أخرى.";
+"voice_delete_invalid_url" = "عنوان الخادم غير صالح.";
+"voice_delete_missing_identity" = "لا يحتوي الصوت على معرّف أو مراجعة صالحة.";
+"voice_delete_invalid_response" = "أعاد الخادم استجابة غير صالحة.";
+"voice_delete_in_progress" = "الحذف قيد التنفيذ بالفعل.";

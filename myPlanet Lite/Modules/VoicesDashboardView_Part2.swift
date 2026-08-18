@@ -17,7 +17,6 @@ extension VoicesDashboardView {
             if !planetCode.isEmpty {
                 selector["createdOn"] = planetCode
             }
-            selector["messageType"] = "sync"
             selector["viewIn"] = [
                 "$elemMatch": [
                     "section": "community",
@@ -82,6 +81,7 @@ extension VoicesDashboardView {
             }
 
             let posts: [VoicePost] = decoded.docs.compactMap { doc in
+                guard !doc.isDeleted, !deletedVoiceIDs.contains(doc.id) else { return nil }
                 // Exclude replies from the main dashboard feeds
                 if let replyTo = doc.replyToID, !replyTo.isEmpty {
                     return nil
@@ -352,10 +352,15 @@ extension VoicesDashboardView {
                     voiceToEdit = voice
                 }
             }
-            barDivider
-            let isAuthor = voice.username == username
-            actionButton(icon: "Icon_Action_Delete", isDisabled: !isAuthor) {
-                voiceToDelete = voice
+            if canDelete(voice) {
+                barDivider
+                if deletingVoiceID == voice.id {
+                    ProgressView().controlSize(.small).frame(maxWidth: .infinity)
+                } else {
+                    actionButton(icon: "Icon_Action_Delete") {
+                        voiceToDelete = voice
+                    }
+                }
             }
             barDivider
             actionButton(icon: "Icon_Action_Share") {
@@ -397,6 +402,9 @@ extension VoicesDashboardView {
         return !authSessionCookie.isEmpty &&
             !currentUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
             voice.isAuthored(by: currentUsername)
+    }
+    func canDelete(_ voice: VoicePost) -> Bool {
+        canEdit(voice) && !voice.id.isEmpty && !(voice.rev?.isEmpty ?? true)
     }
     var barDivider: some View {
         Rectangle()

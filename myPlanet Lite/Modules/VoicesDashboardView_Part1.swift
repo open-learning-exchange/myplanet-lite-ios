@@ -128,6 +128,14 @@ extension VoicesDashboardView {
         } message: { _ in
             Text("delete_voice_confirm_message")
         }
+        .alert("voice_delete_result_title", isPresented: Binding(
+            get: { deletionStatusMessage != nil },
+            set: { if !$0 { deletionStatusMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { deletionStatusMessage = nil }
+        } message: {
+            Text(deletionStatusMessage ?? "")
+        }
         .sheet(item: $imageViewerContext) { context in
             ImageViewer(
                 imagePaths: context.imagePaths,
@@ -144,9 +152,11 @@ extension VoicesDashboardView {
                 authSessionCookie: authSessionCookie,
                 onShare: { shareVoice(post: $0) },
                 onDelete: { post in
-                    Task {
-                        await deleteVoice(post: post)
-                    }
+                    deletedVoiceIDs.insert(post.id)
+                    voices.removeAll { $0.id == post.id }
+                    selectedVoiceForDetail = nil
+                    deletionStatusMessage = NSLocalizedString("voice_delete_success", comment: "")
+                    Task { await refreshVoices() }
                 },
                 onEdited: { updated in
                     applyEditedVoice(updated)
@@ -278,46 +288,23 @@ extension VoicesDashboardView {
     }
     @MainActor
     func deleteVoice(post: VoicePost) async {
-        let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
-        guard let url = URL(string: "\(baseHost)db/news/") else { return }
-
-        var payload: [String: Any] = [
-            "_id": post.id,
-            "_deleted": true
-        ]
-        if let rev = post.rev { payload["_rev"] = rev }
-        if let docType = post.docType { payload["docType"] = docType }
-        if let createdOn = post.createdOn { payload["createdOn"] = createdOn }
-        payload["message"] = post.message
-        if let ts = post.timestamp {
-            payload["time"] = Int64(ts.timeIntervalSince1970 * 1000)
-            payload["updatedDate"] = Int64(Date().timeIntervalSince1970 * 1000)
-        }
-
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: payload) else { return }
-
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if !authSessionCookie.isEmpty {
-            request.setValue("AuthSession=\(authSessionCookie)", forHTTPHeaderField: "Cookie")
-        }
-        request.httpBody = bodyData
-
+        guard deletingVoiceID == nil, canDelete(post) else { return }
+        deletingVoiceID = post.id
+        defer { deletingVoiceID = nil }
         do {
-            let (_, response) = try await URLSession.shared.data(for: request)
-
-
-            guard let httpResponse = response as? HTTPURLResponse,
-                  (200...299).contains(httpResponse.statusCode) else {
-                return
-            }
-
-            _ = await MainActor.run {
-                voices.removeAll { $0.id == post.id }
-            }
+            _ = try await VoiceDeletionCoordinator.shared.delete(
+                document: post.originalDocument,
+                baseURL: serverHost,
+                sessionCookie: authSessionCookie,
+                client: VoiceDeletionClient()
+            )
+            deletedVoiceIDs.insert(post.id)
+            voices.removeAll { $0.id == post.id }
+            selectedVoiceForDetail = nil
+            deletionStatusMessage = NSLocalizedString("voice_delete_success", comment: "")
+            await refreshVoices()
         } catch {
+            deletionStatusMessage = error.localizedDescription
         }
     }
     @MainActor

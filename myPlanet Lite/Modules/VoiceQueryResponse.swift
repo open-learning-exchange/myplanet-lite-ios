@@ -81,6 +81,10 @@ struct VoiceDocument: Codable, Equatable {
     var lastName: String? { userObject["lastName"]?.stringValue }
     var userDisplayName: String? { userObject["name"]?.stringValue }
     var replyToID: String? { replyTo?.stringValue }
+    var isDeleted: Bool {
+        if case .bool(let value) = originalFields["_deleted"] { return value }
+        return false
+    }
 }
 
 struct VoiceImageReference: Codable, Equatable, Hashable, Identifiable {

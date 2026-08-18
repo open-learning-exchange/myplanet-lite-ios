@@ -118,7 +118,7 @@
 "voices_source_team" = "My Team";
 "voices_no_voices_found" = "No voices found";
 "delete_voice_confirm_title" = "Delete Voice";
-"delete_voice_confirm_message" = "Are you sure you want to delete this post?";
+"delete_voice_confirm_message" = "Do you want to delete this voice?";
 "delete" = "Delete";
 "survey_pending_delete_title" = "Delete pending response";
 "survey_pending_delete_message" = "Do you want to delete this response? It cannot be recovered or submitted later.";
@@ -177,3 +177,13 @@
 "voices_edit_title" = "Edit voice";
 "voices_edit_save" = "Save changes";
 "voices_edit_error" = "Could not edit the voice";
+"voice_delete_result_title" = "Delete voice";
+"voice_delete_success" = "Voice deleted successfully.";
+"voice_delete_session_expired" = "Your session expired or you do not have permission.";
+"voice_delete_not_found" = "The voice was already deleted or does not exist.";
+"voice_delete_conflict" = "The voice changed on the server. Refresh and try again.";
+"voice_delete_server_error" = "Server error (%d). Try again.";
+"voice_delete_invalid_url" = "The server URL is invalid.";
+"voice_delete_missing_identity" = "The voice has no valid identifier or revision.";
+"voice_delete_invalid_response" = "The server returned an invalid response.";
+"voice_delete_in_progress" = "Deletion is already in progress.";

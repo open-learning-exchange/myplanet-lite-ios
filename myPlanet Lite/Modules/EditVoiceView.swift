@@ -300,12 +300,16 @@ struct EditVoiceView: View {
     }
 
     private static func references(from post: VoicePost) -> [VoiceImageReference] {
-        if let images = post.originalDocument.images { return images }
-        return post.imagePaths().compactMap { path in
+        var references = post.originalDocument.images ?? []
+        let messageReferences: [VoiceImageReference] = post.imagePaths().compactMap { path in
             let parts = path.split(separator: "/")
             guard parts.count >= 3, parts[0] == "resources" else { return nil }
             return VoiceImageReference(resourceId: String(parts[1]), filename: String(parts[2]), markdown: "![](\(path))")
         }
+        for reference in messageReferences where !references.contains(where: { $0.id == reference.id }) {
+            references.append(reference)
+        }
+        return references
     }
 
     private static func textWithoutResourceMarkdown(_ text: String) -> String {

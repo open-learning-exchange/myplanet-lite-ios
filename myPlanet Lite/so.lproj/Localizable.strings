@@ -118,7 +118,7 @@
 "voices_source_team" = "Kooxdayda";
 "voices_no_voices_found" = "Cod ma helin";
 "delete_voice_confirm_title" = "Tirtir codka";
-"delete_voice_confirm_message" = "Ma hubtaa inaad rabto inaad tirtirto qoraalkan?";
+"delete_voice_confirm_message" = "Ma rabtaa inaad tirtirto codkan?";
 "delete" = "Tirtir";
 "survey_pending_delete_title" = "Tirtir jawaabta sugaysa";
 "survey_pending_delete_message" = "Ma rabtaa inaad tirtirto jawaabtan? Dib looma soo celin karo lamana diri karo mar dambe.";
@@ -140,3 +140,13 @@
 "voices_edit_title" = "Wax ka beddel codka";
 "voices_edit_save" = "Kaydi isbeddellada";
 "voices_edit_error" = "Codka lama tafatiri karin";
+"voice_delete_result_title" = "Tirtir codka";
+"voice_delete_success" = "Codka si guul leh ayaa loo tirtiray.";
+"voice_delete_session_expired" = "Fadhigaagu wuu dhacay ama oggolaansho ma lihid.";
+"voice_delete_not_found" = "Codka horay ayaa loo tirtiray ama ma jiro.";
+"voice_delete_conflict" = "Codka ayaa ku beddelmay server-ka. Cusboonaysii oo mar kale isku day.";
+"voice_delete_server_error" = "Khalad server (%d). Mar kale isku day.";
+"voice_delete_invalid_url" = "URL-ka server-ku sax ma aha.";
+"voice_delete_missing_identity" = "Codku ma laha aqoonsi ama dib-u-eegis sax ah.";
+"voice_delete_invalid_response" = "Server-ku wuxuu soo celiyay jawaab aan sax ahayn.";
+"voice_delete_in_progress" = "Tirtiriddu mar hore ayay socotaa.";

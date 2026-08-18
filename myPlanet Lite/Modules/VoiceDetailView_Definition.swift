@@ -19,6 +19,9 @@ struct VoiceDetailView: View {
     @State var localImagePaths: [String: URL] = [:]
     @State var imageViewerContext: ImageViewerContext?
     @State var voiceToEdit: VoicePost?
+    @State var showDeleteConfirmation = false
+    @State var isDeletingVoice = false
+    @State var deletionErrorMessage: String?
     @State var commentDraft = ""
     @State var commentSelectedRange = NSRange(location: 0, length: 0)
     @State var isSubmittingComment = false

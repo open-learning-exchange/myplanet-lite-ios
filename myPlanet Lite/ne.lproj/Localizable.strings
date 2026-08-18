@@ -118,7 +118,7 @@
 "voices_source_team" = "मेरो टोली";
 "voices_no_voices_found" = "कुनै आवाज फेला परेन";
 "delete_voice_confirm_title" = "आवाज हटाउनुहोस्";
-"delete_voice_confirm_message" = "के तपाइँ पक्का यो पोस्ट हटाउन चाहनुहुन्छ?";
+"delete_voice_confirm_message" = "के तपाईं यो आवाज हटाउन चाहनुहुन्छ?";
 "delete" = "हटाउनुहोस्";
 "survey_pending_delete_title" = "पेन्डिङ उत्तर हटाउनुहोस्";
 "survey_pending_delete_message" = "के तपाईं यो उत्तर हटाउन चाहनुहुन्छ? यसलाई पछि पुनः प्राप्त वा पठाउन सकिने छैन।";
@@ -140,3 +140,13 @@
 "voices_edit_title" = "आवाज सम्पादन गर्नुहोस्";
 "voices_edit_save" = "परिवर्तनहरू सुरक्षित गर्नुहोस्";
 "voices_edit_error" = "आवाज सम्पादन गर्न सकिएन";
+"voice_delete_result_title" = "आवाज हटाउनुहोस्";
+"voice_delete_success" = "आवाज सफलतापूर्वक हटाइयो।";
+"voice_delete_session_expired" = "तपाईंको सत्र समाप्त भयो वा तपाईंसँग अनुमति छैन।";
+"voice_delete_not_found" = "आवाज पहिले नै हटाइएको छ वा अवस्थित छैन।";
+"voice_delete_conflict" = "सर्भरमा आवाज परिवर्तन भएको छ। ताजा गरी फेरि प्रयास गर्नुहोस्।";
+"voice_delete_server_error" = "सर्भर त्रुटि (%d)। फेरि प्रयास गर्नुहोस्।";
+"voice_delete_invalid_url" = "सर्भर URL मान्य छैन।";
+"voice_delete_missing_identity" = "आवाजसँग मान्य पहिचानकर्ता वा संशोधन छैन।";
+"voice_delete_invalid_response" = "सर्भरले अमान्य प्रतिक्रिया फर्कायो।";
+"voice_delete_in_progress" = "हटाउने प्रक्रिया पहिले नै चलिरहेको छ।";

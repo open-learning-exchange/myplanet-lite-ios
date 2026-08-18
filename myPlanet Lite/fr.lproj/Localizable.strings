@@ -118,7 +118,7 @@
 "voices_source_team" = "Mon équipe";
 "voices_no_voices_found" = "Aucune voix trouvée";
 "delete_voice_confirm_title" = "Supprimer la voix";
-"delete_voice_confirm_message" = "Êtes-vous sûr de vouloir supprimer ce message ?";
+"delete_voice_confirm_message" = "Voulez-vous supprimer cette voix ?";
 "delete" = "Supprimer";
 "survey_pending_delete_title" = "Supprimer la réponse en attente";
 "survey_pending_delete_message" = "Voulez-vous supprimer cette réponse ? Elle ne pourra plus être récupérée ni envoyée.";
@@ -140,3 +140,13 @@
 "voices_edit_title" = "Modifier la voix";
 "voices_edit_save" = "Enregistrer les modifications";
 "voices_edit_error" = "Impossible de modifier la voix";
+"voice_delete_result_title" = "Supprimer la voix";
+"voice_delete_success" = "Voix supprimée avec succès.";
+"voice_delete_session_expired" = "Votre session a expiré ou vous n’avez pas les autorisations nécessaires.";
+"voice_delete_not_found" = "La voix a déjà été supprimée ou n’existe pas.";
+"voice_delete_conflict" = "La voix a changé sur le serveur. Actualisez et réessayez.";
+"voice_delete_server_error" = "Erreur du serveur (%d). Réessayez.";
+"voice_delete_invalid_url" = "L’URL du serveur n’est pas valide.";
+"voice_delete_missing_identity" = "La voix n’a pas d’identifiant ou de révision valide.";
+"voice_delete_invalid_response" = "Le serveur a renvoyé une réponse invalide.";
+"voice_delete_in_progress" = "La suppression est déjà en cours.";

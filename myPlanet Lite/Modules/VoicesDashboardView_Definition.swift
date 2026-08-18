@@ -19,6 +19,9 @@ struct VoicesDashboardView: View {
     @State var skip = 0
     @State var refreshCounter = 0
     @State var voiceToDelete: VoicePost?
+    @State var deletingVoiceID: String?
+    @State var deletionStatusMessage: String?
+    @State var deletedVoiceIDs: Set<String> = []
     @State var selectedVoiceForDetail: VoicePost?
     @State var voiceToEdit: VoicePost?
     @State var imageViewerContext: ImageViewerContext?
