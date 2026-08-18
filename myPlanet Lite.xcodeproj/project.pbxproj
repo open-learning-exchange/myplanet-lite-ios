@@ -10,6 +10,16 @@
 		6003C9CD2F61CDC600E026E2 /* .gitignore in Resources */ = {isa = PBXBuildFile; fileRef = 6003C9CB2F61CDBA00E026E2 /* .gitignore */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		B20000000000000000000007 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 60E590312EF3346100A9288B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 60E590382EF3346100A9288B;
+			remoteInfo = "myPlanet Lite";
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		6003C9CB2F61CDBA00E026E2 /* .gitignore */ = {isa = PBXFileReference; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
 		60E590392EF3346100A9288B /* myPlanet Lite.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "myPlanet Lite.app"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -22,7 +32,11 @@
 			path = "myPlanet Lite";
 			sourceTree = "<group>";
 		};
-		B20000000000000000000002 /* myPlanet LiteTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = "myPlanet LiteTests"; sourceTree = "<group>"; };
+		B20000000000000000000002 /* myPlanet LiteTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "myPlanet LiteTests";
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -33,7 +47,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		B20000000000000000000003 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B20000000000000000000003 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -59,18 +79,6 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		B20000000000000000000004 /* myPlanet LiteTests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = B2000000000000000000000C;
-			buildPhases = (B20000000000000000000006 /* Sources */, B20000000000000000000003 /* Frameworks */, B20000000000000000000005 /* Resources */);
-			buildRules = ();
-			dependencies = (B20000000000000000000008 /* PBXTargetDependency */);
-			fileSystemSynchronizedGroups = (B20000000000000000000002 /* myPlanet LiteTests */);
-			name = "myPlanet LiteTests";
-			productName = "myPlanet LiteTests";
-			productReference = B20000000000000000000001 /* myPlanet LiteTests.xctest */;
-			productType = "com.apple.product-type.bundle.unit-test";
-		};
 		60E590382EF3346100A9288B /* myPlanet Lite */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 60E590442EF3346200A9288B /* Build configuration list for PBXNativeTarget "myPlanet Lite" */;
@@ -93,6 +101,27 @@
 			productReference = 60E590392EF3346100A9288B /* myPlanet Lite.app */;
 			productType = "com.apple.product-type.application";
 		};
+		B20000000000000000000004 /* myPlanet LiteTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B2000000000000000000000C /* Build configuration list for PBXNativeTarget "myPlanet LiteTests" */;
+			buildPhases = (
+				B20000000000000000000006 /* Sources */,
+				B20000000000000000000003 /* Frameworks */,
+				B20000000000000000000005 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B20000000000000000000008 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				B20000000000000000000002 /* myPlanet LiteTests */,
+			);
+			name = "myPlanet LiteTests";
+			productName = "myPlanet LiteTests";
+			productReference = B20000000000000000000001 /* myPlanet LiteTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -106,7 +135,10 @@
 					60E590382EF3346100A9288B = {
 						CreatedOnToolsVersion = 26.2;
 					};
-					B20000000000000000000004 = {CreatedOnToolsVersion = 26.2; TestTargetID = 60E590382EF3346100A9288B; };
+					B20000000000000000000004 = {
+						CreatedOnToolsVersion = 26.2;
+						TestTargetID = 60E590382EF3346100A9288B;
+					};
 				};
 			};
 			buildConfigurationList = 60E590342EF3346100A9288B /* Build configuration list for PBXProject "myPlanet Lite" */;
@@ -145,7 +177,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		B20000000000000000000005 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B20000000000000000000005 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -156,19 +194,24 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		B20000000000000000000006 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B20000000000000000000006 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
-/* Begin PBXContainerItemProxy section */
-		B20000000000000000000007 = {isa = PBXContainerItemProxy; containerPortal = 60E590312EF3346100A9288B; proxyType = 1; remoteGlobalIDString = 60E590382EF3346100A9288B; remoteInfo = "myPlanet Lite"; };
-/* End PBXContainerItemProxy section */
 /* Begin PBXTargetDependency section */
-		B20000000000000000000008 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = 60E590382EF3346100A9288B; targetProxy = B20000000000000000000007; };
+		B20000000000000000000008 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 60E590382EF3346100A9288B /* myPlanet Lite */;
+			targetProxy = B20000000000000000000007 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
-		B20000000000000000000009 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {BUNDLE_LOADER = "$(TEST_HOST)"; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 26.2; PRODUCT_BUNDLE_IDENTIFIER = "org.ole.myPlanet-liteTests"; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/myPlanet Lite.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/myPlanet Lite"; }; name = Debug; };
-		B2000000000000000000000A /* Release */ = {isa = XCBuildConfiguration; buildSettings = {BUNDLE_LOADER = "$(TEST_HOST)"; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 26.2; PRODUCT_BUNDLE_IDENTIFIER = "org.ole.myPlanet-liteTests"; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/myPlanet Lite.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/myPlanet Lite"; }; name = Release; };
 		60E590422EF3346200A9288B /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -356,10 +399,41 @@
 			};
 			name = Release;
 		};
+		B20000000000000000000009 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				PRODUCT_BUNDLE_IDENTIFIER = "org.ole.myPlanet-liteTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/myPlanet Lite.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/myPlanet Lite";
+			};
+			name = Debug;
+		};
+		B2000000000000000000000A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				PRODUCT_BUNDLE_IDENTIFIER = "org.ole.myPlanet-liteTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/myPlanet Lite.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/myPlanet Lite";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		B2000000000000000000000C = {isa = XCConfigurationList; buildConfigurations = (B20000000000000000000009, B2000000000000000000000A); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		60E590342EF3346100A9288B /* Build configuration list for PBXProject "myPlanet Lite" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -374,6 +448,15 @@
 			buildConfigurations = (
 				60E590452EF3346200A9288B /* Debug */,
 				60E590462EF3346200A9288B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B2000000000000000000000C /* Build configuration list for PBXNativeTarget "myPlanet LiteTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B20000000000000000000009 /* Debug */,
+				B2000000000000000000000A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

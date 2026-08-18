@@ -21,6 +21,9 @@ struct DashboardView: View {
     @State private var showRightMenu = false
     @State private var showPrivacyPolicy = false
     @State private var showTeamsWindow = false
+    @State private var showProfile = false
+    @AppStorage("avatar_image_base64") private var currentAvatarBase64 = ""
+    @AppStorage("profile_display_name") private var currentDisplayName = ""
     @StateObject private var networkMonitor = NetworkAvailabilityMonitor()
 
     var body: some View {
@@ -117,6 +120,9 @@ struct DashboardView: View {
                 showTeamsWindow = false
             }
         }
+        .sheet(isPresented: $showProfile) {
+            ProfileView(baseURL: serverHost, username: username)
+        }
         .task {
             while !Task.isCancelled {
                 networkMonitor.refresh()
@@ -127,7 +133,10 @@ struct DashboardView: View {
 
     @ViewBuilder
     private var avatarImage: some View {
-        if let avatarImageData,
+        if let data = Data(base64Encoded: currentAvatarBase64), !currentAvatarBase64.isEmpty,
+           let uiImage = UIImage(data: data) {
+            Image(uiImage: uiImage).resizable()
+        } else if let avatarImageData,
            let uiImage = UIImage(data: avatarImageData) {
             Image(uiImage: uiImage)
                 .resizable()
@@ -176,7 +185,7 @@ struct DashboardView: View {
                 .clipShape(Circle())
 
             VStack(spacing: 4) {
-                Text(displayName.isEmpty ? username : displayName)
+                Text(currentDisplayName.isEmpty ? (displayName.isEmpty ? username : displayName) : currentDisplayName)
                     .font(.headline)
                     .foregroundColor(.black)
                 Text("@\(username)")
@@ -190,7 +199,10 @@ struct DashboardView: View {
             VStack(spacing: 12) {
                 Spacer()
                     .frame(height: 3)
-                Button {} label: {
+                Button {
+                    showProfile = true
+                    showLeftMenu = false
+                } label: {
                     menuRow(icon: "Icon_Profile", title: "menu_profile")
                 }
                 Spacer()
