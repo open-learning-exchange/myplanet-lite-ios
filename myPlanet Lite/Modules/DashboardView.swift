@@ -1,0 +1,301 @@
+import SwiftUI
+import UIKit
+import PhotosUI
+import Network
+import Combine
+
+struct DashboardView: View {
+    let avatarImageData: Data?
+    let displayName: String
+    let username: String
+    let serverHost: String
+    let planetCode: String
+    let parentCode: String
+    let authSessionCookie: String
+    let onLogout: () -> Void
+    @AppStorage("selected_team_id") private var selectedTeamId = ""
+    @AppStorage("selected_team_name") private var selectedTeamName = ""
+    @AppStorage("voices_source") private var voicesSource: VoicesSource = .community
+    @State private var selectedNavItem: DashboardNavItem = .voices
+    @State private var showLeftMenu = false
+    @State private var showRightMenu = false
+    @State private var showPrivacyPolicy = false
+    @State private var showTeamsWindow = false
+    @StateObject private var networkMonitor = NetworkAvailabilityMonitor()
+
+    var body: some View {
+        ZStack {
+            VStack(spacing: 24) {
+                HStack {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            showLeftMenu = true
+                        }
+                    } label: {
+                        avatarImage
+                            .scaledToFill()
+                            .frame(width: 32, height: 32)
+                            .clipShape(Circle())
+                    }
+
+                    Spacer()
+
+                    Image("AppLogo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: 32)
+
+                    Spacer()
+
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            showRightMenu = true
+                        }
+                    } label: {
+                        Image("Icon_Settings")
+                            .resizable()
+                            .renderingMode(.template)
+                            .scaledToFit()
+                            .frame(width: 32, height: 32)
+                            .foregroundColor(.black)
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, 16)
+
+                contentArea
+
+                Spacer()
+
+                HStack {
+                    ForEach(networkMonitor.isOffline ? [.surveys] : DashboardNavItem.allCases) { item in
+                        Button {
+                            selectedNavItem = item
+                        } label: {
+                            Image(item.iconName)
+                                .resizable()
+                                .renderingMode(.template)
+                                .scaledToFit()
+                                .frame(width: 24, height: 24)
+                                .foregroundColor(selectedNavItem == item ? .black : .gray)
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 24)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.white.ignoresSafeArea())
+
+            if showLeftMenu {
+                dashboardMenuOverlay(alignment: .leading) {
+                    showLeftMenu = false
+                } content: {
+                    leftMenuContent
+                }
+            }
+
+            if showRightMenu {
+                dashboardMenuOverlay(alignment: .trailing) {
+                    showRightMenu = false
+                } content: {
+                    rightMenuContent
+                }
+            }
+        }
+        .sheet(isPresented: $showPrivacyPolicy) {
+            PrivacyPolicyView()
+        }
+        .sheet(isPresented: $showTeamsWindow) {
+            TeamsDashboardView(
+                serverHost: serverHost,
+                username: username,
+                userPlanetCode: planetCode,
+                authSessionCookie: authSessionCookie
+            ) {
+                showTeamsWindow = false
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                networkMonitor.refresh()
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var avatarImage: some View {
+        if let avatarImageData,
+           let uiImage = UIImage(data: avatarImageData) {
+            Image(uiImage: uiImage)
+                .resizable()
+        } else {
+            Image("Img_Avatar_Empty")
+                .resizable()
+                .renderingMode(.template)
+                .foregroundColor(.black)
+        }
+    }
+
+    private func dashboardMenuOverlay(
+        alignment: Alignment,
+        onDismiss: @escaping () -> Void,
+        @ViewBuilder content: () -> some View
+    ) -> some View {
+        ZStack(alignment: alignment) {
+            Color.black.opacity(0.2)
+                .ignoresSafeArea()
+                .onTapGesture {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        onDismiss()
+                    }
+                }
+
+            Rectangle()
+                .fill(Color.white)
+                .frame(width: 240)
+                .frame(maxHeight: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(content().clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)))
+                .ignoresSafeArea()
+                .shadow(color: .black.opacity(0.15), radius: 6, x: alignment == .leading ? 2 : -2, y: 0)
+        }
+        .transition(.move(edge: alignment == .leading ? .leading : .trailing))
+    }
+
+    private var leftMenuContent: some View {
+        VStack(spacing: 16) {
+            Spacer()
+                .frame(height: 25)
+
+            avatarImage
+                .scaledToFill()
+                .frame(width: 128, height: 128)
+                .clipShape(Circle())
+
+            VStack(spacing: 4) {
+                Text(displayName.isEmpty ? username : displayName)
+                    .font(.headline)
+                    .foregroundColor(.black)
+                Text("@\(username)")
+                    .font(.subheadline)
+                    .foregroundColor(.gray)
+            }
+
+            Divider()
+                .background(Color.gray.opacity(0.4))
+
+            VStack(spacing: 12) {
+                Spacer()
+                    .frame(height: 3)
+                Button {} label: {
+                    menuRow(icon: "Icon_Profile", title: "menu_profile")
+                }
+                Spacer()
+                    .frame(height: 5)
+                Button {
+                    showTeamsWindow = true
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        showLeftMenu = false
+                    }
+                } label: {
+                    menuRow(icon: "Icon_TeamsMenu", title: "menu_teams")
+                }
+                Spacer()
+                    .frame(height: 3)
+                Button {
+                    showPrivacyPolicy = true
+                } label: {
+                    menuRow(icon: "Icon_Privacy", title: "menu_privacy")
+                }
+                Spacer()
+                    .frame(height: 3)
+                Button {
+                    onLogout()
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        showLeftMenu = false
+                    }
+                } label: {
+                    menuRow(icon: "Icon_Logout", title: "logout")
+                }
+            }
+            .padding(.horizontal, 16)
+
+            Spacer()
+        }
+        .padding(.top, 40)
+        .padding(.horizontal, 16)
+    }
+
+    private func menuRow(icon: String, title: String) -> some View {
+        HStack(spacing: 12) {
+            Image(icon)
+                .resizable()
+                .renderingMode(.template)
+                .scaledToFit()
+                .frame(width: 20, height: 20)
+                .foregroundColor(.black)
+            Text(LocalizedStringKey(title))
+                .foregroundColor(.black)
+                .font(.body)
+            Spacer()
+        }
+    }
+
+    private var rightMenuContent: some View {
+        VStack {
+            Spacer()
+        }
+    }
+
+    private var contentArea: some View {
+        ZStack {
+            VStack(spacing: 0) {
+                Picker("Voices Source", selection: $voicesSource) {
+                    Text("voices_source_community").tag(VoicesSource.community)
+                    Text("voices_source_team").tag(VoicesSource.team)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 8)
+
+                VoicesDashboardView(
+                    serverHost: serverHost,
+                    username: username,
+                    planetCode: planetCode,
+                    parentCode: parentCode,
+                    authSessionCookie: authSessionCookie,
+                    source: voicesSource,
+                    selectedTeamName: selectedTeamName
+                )
+            }
+            .opacity(selectedNavItem == .voices ? 1 : 0)
+            .disabled(selectedNavItem != .voices)
+
+            SurveysDashboardView(
+                serverHost: serverHost,
+                authSessionCookie: authSessionCookie,
+                selectedTeamId: selectedTeamId,
+                selectedTeamName: selectedTeamName,
+                isOffline: networkMonitor.isOffline
+            )
+                .opacity(selectedNavItem == .surveys ? 1 : 0)
+                .disabled(selectedNavItem != .surveys)
+
+            PlaceholderDashboardView(title: "Teams")
+                .opacity(selectedNavItem == .teams ? 1 : 0)
+                .disabled(selectedNavItem != .teams)
+
+            PlaceholderDashboardView(title: "Courses")
+                .opacity(selectedNavItem == .courses ? 1 : 0)
+                .disabled(selectedNavItem != .courses)
+        }
+        .onChange(of: networkMonitor.isOffline) { _, isOffline in
+            if isOffline {
+                selectedNavItem = .surveys
+            }
+        }
+    }
+}

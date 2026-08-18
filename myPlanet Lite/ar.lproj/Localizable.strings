@@ -120,6 +120,8 @@
 "delete_voice_confirm_title" = "حذف الصوت";
 "delete_voice_confirm_message" = "هل أنت متأكد أنك تريد حذف هذا المنشور؟";
 "delete" = "حذف";
+"survey_pending_delete_title" = "حذف الرد المعلّق";
+"survey_pending_delete_message" = "هل تريد حذف هذا الرد؟ لن يمكن استعادته أو إرساله لاحقًا.";
 "voices_detail_title" = "تفاصيل الصوت";
 "voices_comments_title" = "تعليقات";
 "voices_no_comments" = "لا توجد تعليقات حتى الآن. كن أول من يرد!";

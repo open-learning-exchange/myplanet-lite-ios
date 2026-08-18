@@ -1,0 +1,111 @@
+import SwiftUI
+import UIKit
+import PhotosUI
+import Network
+import Combine
+
+struct SurveyQuestion: Codable {
+    let id: String?
+    let body: String
+    let type: String?
+    let choices: [SurveyQuestionChoice]
+    let correctChoice: String?
+    let hasOtherOption: Bool
+    let scaleMax: Int?
+    let marks: Int?
+    let isExam: Bool
+    let isOptionalSurveyQuestion: Bool
+
+    init(
+        id: String? = nil,
+        body: String,
+        type: String?,
+        choices: [SurveyQuestionChoice],
+        correctChoice: String? = nil,
+        hasOtherOption: Bool = false,
+        scaleMax: Int? = nil,
+        marks: Int? = nil,
+        isExam: Bool = false,
+        isOptionalSurveyQuestion: Bool = false
+    ) {
+        self.id = id
+        self.body = body
+        self.type = type
+        self.choices = choices
+        self.correctChoice = correctChoice
+        self.hasOtherOption = hasOtherOption
+        self.scaleMax = scaleMax
+        self.marks = marks
+        self.isExam = isExam
+        self.isOptionalSurveyQuestion = isOptionalSurveyQuestion
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case underscoreId = "_id"
+        case body
+        case type
+        case choices
+        case correctChoice
+        case hasOtherOption
+        case scaleMax
+        case marks
+        case isExam
+        case optional
+        case isOptional
+        case required
+        case isRequired
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? container.decodeIfPresent(String.self, forKey: .id))
+            ?? (try? container.decodeIfPresent(String.self, forKey: .underscoreId))
+        body = (try? container.decode(String.self, forKey: .body)) ?? ""
+        type = try? container.decodeIfPresent(String.self, forKey: .type)
+        choices = (try? container.decodeIfPresent([SurveyQuestionChoice].self, forKey: .choices)) ?? []
+        correctChoice = container.decodeFlexibleStringIfPresent(forKey: .correctChoice)
+        hasOtherOption = (try? container.decodeIfPresent(Bool.self, forKey: .hasOtherOption)) ?? false
+        scaleMax = container.decodeFlexibleIntIfPresent(forKey: .scaleMax)
+        marks = container.decodeFlexibleIntIfPresent(forKey: .marks)
+        isExam = (try? container.decodeIfPresent(Bool.self, forKey: .isExam)) ?? false
+        let optionalFlag = (try? container.decodeIfPresent(Bool.self, forKey: .optional)) ?? false
+        let isOptionalFlag = (try? container.decodeIfPresent(Bool.self, forKey: .isOptional)) ?? false
+        let requiredFlag = try? container.decodeIfPresent(Bool.self, forKey: .required)
+        let isRequiredFlag = try? container.decodeIfPresent(Bool.self, forKey: .isRequired)
+        isOptionalSurveyQuestion = optionalFlag || isOptionalFlag || requiredFlag == false || isRequiredFlag == false
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(id, forKey: .id)
+        try container.encode(body, forKey: .body)
+        try container.encodeIfPresent(type, forKey: .type)
+        try container.encode(choices, forKey: .choices)
+        try container.encodeIfPresent(correctChoice, forKey: .correctChoice)
+        try container.encode(hasOtherOption, forKey: .hasOtherOption)
+        try container.encodeIfPresent(scaleMax, forKey: .scaleMax)
+        try container.encodeIfPresent(marks, forKey: .marks)
+        try container.encode(isExam, forKey: .isExam)
+        try container.encode(isOptionalSurveyQuestion, forKey: .isOptional)
+    }
+
+    var normalizedType: String {
+        type?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "input"
+    }
+
+    var storageKey: String {
+        id ?? "\(body.hashValue)"
+    }
+
+    var structureKey: String {
+        id ?? body
+    }
+
+    var allChoices: [SurveyQuestionChoice] {
+        if hasOtherOption, !choices.contains(where: \.isOther) {
+            return choices + [.other]
+        }
+        return choices
+    }
+}

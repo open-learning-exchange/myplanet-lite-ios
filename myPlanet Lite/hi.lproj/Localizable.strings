@@ -120,6 +120,8 @@
 "delete_voice_confirm_title" = "आवाज़ हटाएं";
 "delete_voice_confirm_message" = "क्या आप वाकई इस पोस्ट को हटाना चाहते हैं?";
 "delete" = "हटाएं";
+"survey_pending_delete_title" = "लंबित उत्तर हटाएं";
+"survey_pending_delete_message" = "क्या आप यह उत्तर हटाना चाहते हैं? इसे बाद में पुनर्प्राप्त या भेजा नहीं जा सकेगा।";
 "voices_detail_title" = "आवाज विवरण";
 "voices_comments_title" = "टिप्पणियाँ";
 "voices_no_comments" = "अभी तक कोई टिप्पणी नहीं। उत्तर देने वाले पहले व्यक्ति बनें!";

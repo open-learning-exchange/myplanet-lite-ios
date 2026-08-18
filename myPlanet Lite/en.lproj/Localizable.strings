@@ -120,6 +120,8 @@
 "delete_voice_confirm_title" = "Delete Voice";
 "delete_voice_confirm_message" = "Are you sure you want to delete this post?";
 "delete" = "Delete";
+"survey_pending_delete_title" = "Delete pending response";
+"survey_pending_delete_message" = "Do you want to delete this response? It cannot be recovered or submitted later.";
 "voices_detail_title" = "Voice Details";
 "voices_comments_title" = "Comments";
 "voices_no_comments" = "No comments yet. Be the first to reply!";

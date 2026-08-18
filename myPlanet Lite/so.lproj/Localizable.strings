@@ -120,6 +120,8 @@
 "delete_voice_confirm_title" = "Tirtir codka";
 "delete_voice_confirm_message" = "Ma hubtaa inaad rabto inaad tirtirto qoraalkan?";
 "delete" = "Tirtir";
+"survey_pending_delete_title" = "Tirtir jawaabta sugaysa";
+"survey_pending_delete_message" = "Ma rabtaa inaad tirtirto jawaabtan? Dib looma soo celin karo lamana diri karo mar dambe.";
 "voices_detail_title" = "Faahfaahinta codka";
 "voices_comments_title" = "Faallooyin";
 "voices_no_comments" = "Weli ma jiraan wax faallooyin ah. Noqo qofka ugu horreeya ee ka jawaaba!";

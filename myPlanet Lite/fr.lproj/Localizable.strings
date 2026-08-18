@@ -120,6 +120,8 @@
 "delete_voice_confirm_title" = "Supprimer la voix";
 "delete_voice_confirm_message" = "Êtes-vous sûr de vouloir supprimer ce message ?";
 "delete" = "Supprimer";
+"survey_pending_delete_title" = "Supprimer la réponse en attente";
+"survey_pending_delete_message" = "Voulez-vous supprimer cette réponse ? Elle ne pourra plus être récupérée ni envoyée.";
 "voices_detail_title" = "Détails de la voix";
 "voices_comments_title" = "Commentaires";
 "voices_no_comments" = "Pas encore de commentaires. Soyez le premier à répondre !";
