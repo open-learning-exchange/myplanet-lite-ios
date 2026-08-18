@@ -6,7 +6,7 @@ import Combine
 
 struct VoicePost: Identifiable {
     let id: String
-    let rev: String?
+    var rev: String?
     let message: String
     let displayName: String
     let username: String
@@ -14,6 +14,7 @@ struct VoicePost: Identifiable {
     let commentCount: Int
     let docType: String?
     let createdOn: String?
+    var originalDocument: VoiceDocument
     private let parsedSegments: [VoiceMessageSegment]
     private let parsedImagePaths: [String]
 
@@ -26,7 +27,8 @@ struct VoicePost: Identifiable {
         timestamp: Date?,
         commentCount: Int,
         docType: String?,
-        createdOn: String?
+        createdOn: String?,
+        originalDocument: VoiceDocument
     ) {
         self.id = id
         self.rev = rev
@@ -37,6 +39,7 @@ struct VoicePost: Identifiable {
         self.commentCount = commentCount
         self.docType = docType
         self.createdOn = createdOn
+        self.originalDocument = originalDocument
 
         let parsedContent = VoicePost.parseMessageContent(from: message)
         self.parsedSegments = parsedContent.segments
@@ -111,5 +114,16 @@ struct VoicePost: Identifiable {
 
     func imagePaths() -> [String] {
         parsedImagePaths
+    }
+
+    func isAuthored(by currentUsername: String) -> Bool {
+        Self.normalizedUsername(username) == Self.normalizedUsername(currentUsername)
+    }
+
+    private static func normalizedUsername(_ value: String) -> String {
+        value
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "org.couchdb.user:", with: "", options: [.caseInsensitive, .anchored])
+            .lowercased()
     }
 }

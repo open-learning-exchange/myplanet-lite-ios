@@ -174,3 +174,6 @@
 "survey_response_translated_notice" = "This survey was translated with AI.";
 "survey_response_untitled" = "Untitled survey";
 "survey_response_other_required" = "Specify the other option.";
+"voices_edit_title" = "Edit voice";
+"voices_edit_save" = "Save changes";
+"voices_edit_error" = "Could not edit the voice";

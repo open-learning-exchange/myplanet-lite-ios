@@ -147,11 +147,19 @@ extension VoicesDashboardView {
                     Task {
                         await deleteVoice(post: post)
                     }
+                },
+                onEdited: { updated in
+                    applyEditedVoice(updated)
                 }
             )
         }
+        .sheet(item: $voiceToEdit) { voice in
+            EditVoiceView(post: voice, baseURL: serverHost, sessionCookie: authSessionCookie) { updated in
+                applyEditedVoice(updated)
+            }
+        }
         .sheet(isPresented: $showAddVoice) {
-            AddVoiceView {
+            AddVoiceView(activeServerHost: serverHost) {
                 Task {
                     await refreshVoices()
                 }
@@ -161,6 +169,14 @@ extension VoicesDashboardView {
     @MainActor
     func refreshVoices() async {
         refreshCounter += 1
+    }
+    func applyEditedVoice(_ updated: VoicePost) {
+        if let index = voices.firstIndex(where: { $0.id == updated.id }) {
+            voices[index] = updated
+        }
+        if selectedVoiceForDetail?.id == updated.id {
+            selectedVoiceForDetail = updated
+        }
     }
     var draggableFAB: some View {
         Button {

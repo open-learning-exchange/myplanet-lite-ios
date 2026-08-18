@@ -137,3 +137,6 @@
 "survey_completed_count_singular" = "%d jawaab";
 "survey_completed_count_plural" = "%d jawaabood";
 "survey_downloaded_badge" = "La soo dejiyey";
+"voices_edit_title" = "Wax ka beddel codka";
+"voices_edit_save" = "Kaydi isbeddellada";
+"voices_edit_error" = "Codka lama tafatiri karin";

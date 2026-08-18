@@ -20,12 +20,14 @@ struct VoicesDashboardView: View {
     @State var refreshCounter = 0
     @State var voiceToDelete: VoicePost?
     @State var selectedVoiceForDetail: VoicePost?
+    @State var voiceToEdit: VoicePost?
     @State var imageViewerContext: ImageViewerContext?
     @State var localImagePaths: [String: URL] = [:]
     @State var lastLoadTriggerVoiceID: String?
     @State var fabPosition: CGSize = .zero
     @State var fabDragOffset: CGSize = .zero
     @State var showAddVoice = false
+    @AppStorage("profile_username") var storedProfileUsername = ""
     struct ImageViewerContext: Identifiable {
         let id = UUID()
         let imagePaths: [String]

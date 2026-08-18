@@ -83,31 +83,32 @@ extension VoicesDashboardView {
 
             let posts: [VoicePost] = decoded.docs.compactMap { doc in
                 // Exclude replies from the main dashboard feeds
-                if let replyTo = doc.replyTo, !replyTo.isEmpty {
+                if let replyTo = doc.replyToID, !replyTo.isEmpty {
                     return nil
                 }
 
-                let fullName = [doc.user?.firstName, doc.user?.lastName]
+                let fullName = [doc.firstName, doc.lastName]
                     .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
                     .filter { !$0.isEmpty }
                     .joined(separator: " ")
 
-                let fallbackName = doc.user?.name ?? doc.user?.userName ?? ""
+                let fallbackName = doc.userDisplayName ?? doc.username ?? ""
                 let displayName = fullName.isEmpty ? (fallbackName.isEmpty ? "Unknown" : fallbackName) : fullName
-                let username = doc.user?.userName ?? (fallbackName.isEmpty ? "unknown" : fallbackName)
+                let username = doc.username ?? (fallbackName.isEmpty ? "unknown" : fallbackName)
 
                 let timestamp = doc.time.map { Date(timeIntervalSince1970: Double($0) / 1000) }
 
                 return VoicePost(
                     id: doc.id,
                     rev: doc.rev,
-                    message: doc.message ?? "",
+                    message: doc.message,
                     displayName: displayName,
                     username: username,
                     timestamp: timestamp,
                     commentCount: replyCounts[doc.id, default: 0],
                     docType: doc.docType,
-                    createdOn: doc.createdOn
+                    createdOn: doc.createdOn,
+                    originalDocument: doc
                 )
             }
 
@@ -144,7 +145,7 @@ extension VoicesDashboardView {
 
 
             return decoded.docs.reduce(into: [String: Int]()) { result, doc in
-                if let replyTo = doc.replyTo {
+                if let replyTo = doc.replyToID {
                     result[replyTo, default: 0] += 1
                 }
             }
@@ -156,9 +157,11 @@ extension VoicesDashboardView {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(voice.segments) { segment in
                 if let text = segment.text {
-                    Text(markdownText(from: text))
-                        .font(.body)
-                        .foregroundColor(.black)
+                    MarkdownPreservingLineBreaksText(
+                        text: text,
+                        font: .body,
+                        color: .black
+                    )
                 } else if let imagePath = segment.imagePath,
                           let url = resourceURL(for: imagePath) {
                     Group {
@@ -343,8 +346,12 @@ extension VoicesDashboardView {
             actionButton(icon: "Icon_Action_Comment", count: voice.commentCount) {
                 selectedVoiceForDetail = voice
             }
-            barDivider
-            actionButton(icon: "Icon_Action_Edit")
+            if canEdit(voice) {
+                barDivider
+                actionButton(icon: "Icon_Action_Edit") {
+                    voiceToEdit = voice
+                }
+            }
             barDivider
             let isAuthor = voice.username == username
             actionButton(icon: "Icon_Action_Delete", isDisabled: !isAuthor) {
@@ -382,6 +389,14 @@ extension VoicesDashboardView {
             .frame(maxWidth: .infinity)
         }
         .disabled(isDisabled)
+    }
+    func canEdit(_ voice: VoicePost) -> Bool {
+        let currentUsername = username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? storedProfileUsername
+            : username
+        return !authSessionCookie.isEmpty &&
+            !currentUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            voice.isAuthored(by: currentUsername)
     }
     var barDivider: some View {
         Rectangle()

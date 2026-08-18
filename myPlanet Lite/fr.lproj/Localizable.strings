@@ -137,3 +137,6 @@
 "survey_completed_count_singular" = "%d réponse";
 "survey_completed_count_plural" = "%d réponses";
 "survey_downloaded_badge" = "Téléchargé";
+"voices_edit_title" = "Modifier la voix";
+"voices_edit_save" = "Enregistrer les modifications";
+"voices_edit_error" = "Impossible de modifier la voix";

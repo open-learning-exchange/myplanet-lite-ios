@@ -98,7 +98,23 @@ extension AddVoiceView {
         }
     }
     func buildBaseHost() -> String {
-        selectedServerHost.hasSuffix("/") ? selectedServerHost : "\(selectedServerHost)/"
+        let dashboardHost = activeServerHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        let storedHost = selectedServerHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        let host = dashboardHost.isEmpty ? storedHost : dashboardHost
+        return host.hasSuffix("/") ? host : "\(host)/"
+    }
+    func validatedBaseHost() throws -> String {
+        let host = buildBaseHost()
+        guard let components = URLComponents(string: host),
+              ["http", "https"].contains(components.scheme?.lowercased() ?? ""),
+              components.host != nil else {
+            throw NSError(
+                domain: "AddVoice",
+                code: NSURLErrorUnsupportedURL,
+                userInfo: [NSLocalizedDescriptionKey: "No hay un servidor válido seleccionado para publicar la Voz."]
+            )
+        }
+        return host
     }
     func timestampFileName(index: Int) -> String {
         let formatter = DateFormatter()
@@ -118,7 +134,7 @@ extension AddVoiceView {
         return request
     }
     func fetchUserDocument(username: String) async throws -> [String: Any] {
-        let baseHost = buildBaseHost()
+        let baseHost = try validatedBaseHost()
         let userId = "org.couchdb.user:\(username)"
         let encodedUserId = userId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? userId
 
@@ -149,7 +165,7 @@ extension AddVoiceView {
         return false
     }
     func prepareImagesForPosting() async throws -> [UploadedImageInfo] {
-        let baseHost = buildBaseHost()
+        let baseHost = try validatedBaseHost()
         guard let resourcesURL = URL(string: "\(baseHost)db/resources") else {
             throw NSError(domain: "AddVoice", code: 1, userInfo: [NSLocalizedDescriptionKey: "URL de recursos inválida"])
         }
@@ -228,7 +244,7 @@ extension AddVoiceView {
         return uploaded
     }
     func createVoice(message: String, uploadedImages: [UploadedImageInfo]) async throws {
-        let baseHost = buildBaseHost()
+        let baseHost = try validatedBaseHost()
         guard let newsURL = URL(string: "\(baseHost)db/news") else {
             throw NSError(domain: "AddVoice", code: 6, userInfo: [NSLocalizedDescriptionKey: "URL de creación de voz inválida"])
         }

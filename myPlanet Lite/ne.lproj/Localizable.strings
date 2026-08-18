@@ -137,3 +137,6 @@
 "survey_completed_count_singular" = "%d प्रतिक्रिया";
 "survey_completed_count_plural" = "%d प्रतिक्रियाहरू";
 "survey_downloaded_badge" = "डाउनलोड गरिएको";
+"voices_edit_title" = "आवाज सम्पादन गर्नुहोस्";
+"voices_edit_save" = "परिवर्तनहरू सुरक्षित गर्नुहोस्";
+"voices_edit_error" = "आवाज सम्पादन गर्न सकिएन";

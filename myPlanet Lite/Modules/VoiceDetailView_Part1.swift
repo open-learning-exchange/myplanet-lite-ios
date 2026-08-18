@@ -5,6 +5,14 @@ import Network
 import Combine
 
 extension VoiceDetailView {
+    var canEditPost: Bool {
+        let currentUsername = username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? storedProfileUsername
+            : username
+        return !authSessionCookie.isEmpty &&
+            !currentUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            post.isAuthored(by: currentUsername)
+    }
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -72,6 +80,22 @@ extension VoiceDetailView {
                     authSessionCookie: authSessionCookie
                 )
             }
+            .sheet(item: $voiceToEdit) { voice in
+                EditVoiceView(post: voice, baseURL: serverHost, sessionCookie: authSessionCookie) { updated in
+                    onEdited(updated)
+                    dismiss()
+                }
+            }
+            .alert("No se pudo generar el texto", isPresented: Binding(
+                get: { aiGenerationError != nil },
+                set: { isPresented in
+                    if !isPresented { aiGenerationError = nil }
+                }
+            )) {
+                Button("OK", role: .cancel) { aiGenerationError = nil }
+            } message: {
+                Text(aiGenerationError ?? "")
+            }
         }
     }
     var mainPostSection: some View {
@@ -109,8 +133,12 @@ extension VoiceDetailView {
 
             HStack(spacing: 12) {
                 actionButton(icon: "Icon_Action_Comment", count: comments.isEmpty ? post.commentCount : comments.count)
-                barDivider
-                actionButton(icon: "Icon_Action_Edit")
+                if canEditPost {
+                    barDivider
+                    actionButton(icon: "Icon_Action_Edit") {
+                        voiceToEdit = post
+                    }
+                }
                 barDivider
                 let isAuthor = post.username == username
                 actionButton(icon: "Icon_Action_Delete", isDisabled: !isAuthor) {
@@ -331,6 +359,17 @@ extension VoiceDetailView {
                 commentFormatButton(icon: "Icon_Format_Quote") { applyCommentQuoteFormatting() }
                 commentFormatButton(icon: "Icon_Format_Link") { applyCommentFormatting(prefix: "[", suffix: "](url)") }
                 commentFormatButton(icon: "Icon_Format_Image") { applyCommentFormatting(prefix: "![", suffix: "](image_url)") }
+                if isGeneratingAIText {
+                    ProgressView()
+                        .progressViewStyle(.circular)
+                        .controlSize(.small)
+                        .frame(width: 20, height: 20)
+                } else {
+                    commentFormatButton(icon: "ic_generate_ia") {
+                        Task { await generateCommentTextWithAI() }
+                    }
+                    .disabled(commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
                 Spacer()
             }
             .frame(height: 28)
@@ -342,6 +381,7 @@ extension VoiceDetailView {
                     onAutoListInsertion: handleCommentAutoListInsertion,
                     onAutoListExit: handleCommentAutoListExit
                 )
+                .disabled(isGeneratingAIText)
                 .frame(minHeight: 44, maxHeight: 88)
                 .padding(6)
                 .overlay(

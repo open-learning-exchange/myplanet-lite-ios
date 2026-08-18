@@ -137,3 +137,6 @@
 "survey_completed_count_singular" = "%d प्रतिक्रिया";
 "survey_completed_count_plural" = "%d प्रतिक्रियाएँ";
 "survey_downloaded_badge" = "डाउनलोड की गई";
+"voices_edit_title" = "आवाज़ संपादित करें";
+"voices_edit_save" = "परिवर्तन सहेजें";
+"voices_edit_error" = "आवाज़ संपादित नहीं की जा सकी";

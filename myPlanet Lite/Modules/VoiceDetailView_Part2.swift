@@ -9,9 +9,11 @@ extension VoiceDetailView {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(voice.segments) { segment in
                 if let text = segment.text {
-                    Text(VoiceUIHelper.markdownText(from: text))
-                        .font(.body)
-                        .foregroundColor(.black)
+                    MarkdownPreservingLineBreaksText(
+                        text: text,
+                        font: .body,
+                        color: .black
+                    )
                 } else if let imagePath = segment.imagePath,
                           let url = VoiceUIHelper.resourceURL(for: imagePath, serverHost: serverHost) {
                     Group {
@@ -118,26 +120,27 @@ extension VoiceDetailView {
             let decoded = try JSONDecoder().decode(VoiceQueryResponse.self, from: data)
 
             self.comments = decoded.docs.map { doc in
-                let fullName = [doc.user?.firstName, doc.user?.lastName]
+                let fullName = [doc.firstName, doc.lastName]
                     .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
                     .filter { !$0.isEmpty }
                     .joined(separator: " ")
 
-                let fallbackName = doc.user?.name ?? doc.user?.userName ?? "Unknown"
+                let fallbackName = doc.userDisplayName ?? doc.username ?? "Unknown"
                 let displayName = fullName.isEmpty ? fallbackName : fullName
-                let username = doc.user?.userName ?? fallbackName
+                let username = doc.username ?? fallbackName
                 let timestamp = doc.time.map { Date(timeIntervalSince1970: Double($0) / 1000) }
 
                 return VoicePost(
                     id: doc.id,
                     rev: doc.rev,
-                    message: doc.message ?? "",
+                    message: doc.message,
                     displayName: displayName,
                     username: username,
                     timestamp: timestamp,
                     commentCount: 0,
                     docType: doc.docType,
-                    createdOn: doc.createdOn
+                    createdOn: doc.createdOn,
+                    originalDocument: doc
                 )
             }
         } catch {

@@ -174,3 +174,6 @@
 "survey_response_translated_notice" = "Esta encuesta fue traducida con IA.";
 "survey_response_untitled" = "Encuesta sin título";
 "survey_response_other_required" = "Especifica la otra opción.";
+"voices_edit_title" = "Editar voz";
+"voices_edit_save" = "Guardar cambios";
+"voices_edit_error" = "No se pudo editar la voz";

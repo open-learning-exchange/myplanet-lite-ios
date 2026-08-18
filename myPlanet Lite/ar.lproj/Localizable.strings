@@ -137,3 +137,6 @@
 "survey_completed_count_singular" = "استجابة واحدة";
 "survey_completed_count_plural" = "%d استجابات";
 "survey_downloaded_badge" = "تم التنزيل";
+"voices_edit_title" = "تعديل الصوت";
+"voices_edit_save" = "حفظ التغييرات";
+"voices_edit_error" = "تعذر تعديل الصوت";

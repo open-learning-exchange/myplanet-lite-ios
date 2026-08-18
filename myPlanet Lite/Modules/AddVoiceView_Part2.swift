@@ -214,6 +214,7 @@ extension AddVoiceView {
                             onAutoListInsertion: handleAutoListInsertion,
                             onAutoListExit: handleAutoListExit
                         )
+                            .disabled(isGeneratingAIText)
                             .frame(minHeight: 150)
                             .padding(8)
                             .overlay(
@@ -253,6 +254,17 @@ extension AddVoiceView {
                                 .frame(width: 24, height: 24)
                                 .foregroundColor(.black)
                         }
+                        if isGeneratingAIText {
+                            ProgressView()
+                                .progressViewStyle(.circular)
+                                .controlSize(.small)
+                                .frame(width: 24, height: 24)
+                        } else {
+                            formatButton(icon: "ic_generate_ia") {
+                                Task { await generateVoiceTextWithAI() }
+                            }
+                            .disabled(messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
                         Spacer()
                     }
                     .frame(height: 40)
@@ -276,7 +288,7 @@ extension AddVoiceView {
                                 .frame(maxWidth: .infinity, alignment: .center)
                                 .padding(.vertical, 20)
                         } else {
-                            previewContentView
+                            VoiceMarkdownPreview(markdown: messageText)
                                 .foregroundColor(.black)
                         }
                     }
