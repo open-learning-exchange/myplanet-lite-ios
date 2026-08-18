@@ -58,6 +58,7 @@ extension ContentView {
                 splashView
             }
         }
+        .id(appLanguage)
         .animation(.easeInOut(duration: 0.4), value: showLogin)
         .environment(\.locale, Locale(identifier: appLanguage))
         .sheet(isPresented: $showLanguagePicker) {
@@ -83,6 +84,9 @@ extension ContentView {
             Task {
                 await updateConnectionStatus(for: newValue)
             }
+        }
+        .onChange(of: appLanguage, initial: true) { _, newLanguage in
+            UserDefaults.standard.set([newLanguage], forKey: "AppleLanguages")
         }
     }
     var splashView: some View {

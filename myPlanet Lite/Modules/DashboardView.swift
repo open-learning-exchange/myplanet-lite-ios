@@ -22,8 +22,10 @@ struct DashboardView: View {
     @State private var showPrivacyPolicy = false
     @State private var showTeamsWindow = false
     @State private var showProfile = false
+    @State private var showLanguagePicker = false
     @AppStorage("avatar_image_base64") private var currentAvatarBase64 = ""
     @AppStorage("profile_display_name") private var currentDisplayName = ""
+    @AppStorage("app_language") private var appLanguage = "en"
     @StateObject private var networkMonitor = NetworkAvailabilityMonitor()
 
     var body: some View {
@@ -123,6 +125,11 @@ struct DashboardView: View {
         .sheet(isPresented: $showProfile) {
             ProfileView(baseURL: serverHost, username: username)
         }
+        .sheet(isPresented: $showLanguagePicker) {
+            LanguagePickerView(selectedLanguage: $appLanguage)
+                .environment(\.locale, Locale(identifier: appLanguage))
+        }
+        .environment(\.locale, Locale(identifier: appLanguage))
         .task {
             while !Task.isCancelled {
                 networkMonitor.refresh()
@@ -257,9 +264,22 @@ struct DashboardView: View {
     }
 
     private var rightMenuContent: some View {
-        VStack {
+        VStack(spacing: 16) {
+            Spacer().frame(height: 25)
+
+            Button {
+                showLanguagePicker = true
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    showRightMenu = false
+                }
+            } label: {
+                menuRow(icon: "IconLang", title: "language_label")
+            }
+            .padding(.horizontal, 16)
+
             Spacer()
         }
+        .padding(.top, 40)
     }
 
     private var contentArea: some View {

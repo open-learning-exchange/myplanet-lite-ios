@@ -24,6 +24,7 @@ struct LanguagePickerView: View {
             List(languages) { language in
                 Button {
                     selectedLanguage = language.code
+                    UserDefaults.standard.set([language.code], forKey: "AppleLanguages")
                     dismiss()
                 } label: {
                     HStack {
@@ -39,7 +40,7 @@ struct LanguagePickerView: View {
                     }
                 }
             }
-            .navigationTitle("Language")
+            .navigationTitle("language_label")
         }
     }
 }
