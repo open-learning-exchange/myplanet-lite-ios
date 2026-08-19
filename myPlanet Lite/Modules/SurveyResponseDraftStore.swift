@@ -28,4 +28,10 @@ enum SurveyResponseDraftStore {
         guard let data = try? JSONEncoder().encode(drafts) else { return }
         UserDefaults.standard.set(data, forKey: key)
     }
+
+    static func remove(surveyId: String, teamId: String) {
+        let drafts = load().filter { $0.survey.id != surveyId || $0.teamId != teamId }
+        guard let data = try? JSONEncoder().encode(drafts) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+    }
 }

@@ -188,11 +188,13 @@ extension SurveyResponseIntroView {
     func moveToPreviousStep() {
         guard currentStep > 1 else { return }
         currentStep -= 1
+        saveProgressDraft()
     }
     func moveToNextStep() {
         if currentStep == 1, includeAdditionalDetails {
             synchronizeBirthDateWithBirthYear()
             currentStep = 2
+            saveProgressDraft()
             return
         }
 
@@ -210,6 +212,7 @@ extension SurveyResponseIntroView {
 
         if currentStep < totalSteps {
             currentStep += 1
+            saveProgressDraft()
         }
     }
     func synchronizeBirthDateWithBirthYear() {
@@ -249,8 +252,8 @@ extension SurveyResponseIntroView {
             }
         )
     }
-    func validateQuestionAnswer(_ question: SurveyQuestion) -> Bool {
-        let key = question.storageKey
+    func validateQuestionAnswer(_ question: SurveyQuestion, index: Int? = nil) -> Bool {
+        let key = answerKey(for: question, index: index)
         questionValidationErrors[key] = nil
 
         switch question.normalizedType {
@@ -272,7 +275,7 @@ extension SurveyResponseIntroView {
                 return false
             }
         case "selectmultiple":
-            let answerChoices = selectedMultipleChoices(for: question)
+            let answerChoices = selectedMultipleChoices(for: question, index: index)
             guard !answerChoices.isEmpty else {
                 if question.isOptionalSurveyQuestion {
                     return true
@@ -299,13 +302,13 @@ extension SurveyResponseIntroView {
             }
         }
 
-        _ = surveyAnswerPayload(for: question, submissionQuestion: nil)
+        _ = surveyAnswerPayload(for: question, submissionQuestion: nil, index: index)
         return true
     }
     func validateAllRequiredQuestions() -> Bool {
-        for question in survey.questions {
-            if !validateQuestionAnswer(question) {
-                currentStep = step(for: question)
+        for (index, question) in survey.questions.enumerated() {
+            if !validateQuestionAnswer(question, index: index) {
+                currentStep = firstQuestionStep + index
                 return false
             }
         }
@@ -319,6 +322,7 @@ extension SurveyResponseIntroView {
     }
     @MainActor
     func submitOrSaveDraft() async {
+        saveProgressDraft()
         if let question = questionForCurrentStep, !validateQuestionAnswer(question) {
             return
         }
@@ -326,25 +330,33 @@ extension SurveyResponseIntroView {
 
         isSubmitting = true
         let answerPayloads = survey.questions.enumerated().map { index, question in
-            surveyAnswerPayload(for: question, submissionQuestion: submissionQuestion(at: index))
+            surveyAnswerPayload(for: question, submissionQuestion: submissionQuestion(at: index), index: index)
         }
-        if shouldSavePendingOnly {
-            savePendingDraft(answers: answerPayloads, canReachServer: await canReachConfiguredServer())
+        let canReachServer = await canReachConfiguredServer()
+        if shouldSavePendingOnly && !canReachServer {
+            savePendingDraft(answers: answerPayloads, canReachServer: false)
             isSubmitting = false
             draftSavedMessageKey = "survey_response_saved_pending"
             showDraftSavedAlert = true
             return
         }
-        let didSubmit = await submitSurvey(answers: answerPayloads)
+        submissionReachedServer = false
+        let normalizedAnswers = normalizedAnswersForDirectSubmission(answerPayloads)
+        let didSubmit = await submitSurvey(answers: normalizedAnswers)
         isSubmitting = false
 
         if didSubmit {
+            SurveyResponseDraftStore.remove(surveyId: survey.id, teamId: selectedTeamId)
+            discardProgressDraft()
+            SurveyLocalStatusStore.set(.completed, username: submissionUsername, surveyId: survey.id)
             onDraftSaved()
             draftSavedMessageKey = "survey_response_submitted"
             showDraftSavedAlert = true
         } else {
-            savePendingDraft(answers: answerPayloads, canReachServer: await canReachConfiguredServer())
-            draftSavedMessageKey = "survey_response_saved_offline"
+            savePendingDraft(answers: normalizedAnswers, canReachServer: canReachServer)
+            draftSavedMessageKey = submissionReachedServer
+                ? "survey_response_saved_server_error"
+                : "survey_response_saved_offline"
             showDraftSavedAlert = true
         }
     }
@@ -387,11 +399,47 @@ extension SurveyResponseIntroView {
         request.httpBody = bodyData
 
         do {
-            let (_, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await URLSession.shared.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse else { return false }
+            submissionReachedServer = true
+            if !(200...299).contains(httpResponse.statusCode) {
+                appLog("[Survey] Submission HTTP \(httpResponse.statusCode): \(String(data: data, encoding: .utf8) ?? "")")
+            }
             return (200...299).contains(httpResponse.statusCode)
         } catch {
             return false
+        }
+    }
+    func normalizedAnswersForDirectSubmission(_ answers: [SurveyAnswerPayload]) -> [SurveyAnswerPayload] {
+        answers.enumerated().map { index, answer in
+            guard submissionSurvey.questions.indices.contains(index) else { return answer }
+            let question = submissionSurvey.questions[index]
+            let value: SurveyAnswerValue
+            switch question.normalizedType {
+            case "input", "textarea", "ratingscale":
+                switch answer.value {
+                case .text(let text): value = .text(SurveySubmissionEncoding.trimmedText(text))
+                case .choice(let choice): value = .text(SurveySubmissionEncoding.trimmedText(choice.text))
+                case .choices(let choices): value = .text(SurveySubmissionEncoding.trimmedText(choices.map(\.text).joined(separator: ", ")))
+                }
+            case "select":
+                switch answer.value {
+                case .choice(let choice): value = .choice(choice)
+                case .choices(let choices): value = .choice(choices.first ?? SurveyQuestionChoice(id: "", text: ""))
+                case .text(let text):
+                    value = .choice(question.choices.first { $0.id == text || $0.text == text }
+                        ?? SurveyQuestionChoice(id: text, text: text))
+                }
+            case "selectmultiple":
+                switch answer.value {
+                case .choices(let choices): value = .choices(choices)
+                case .choice(let choice): value = .choices([choice])
+                case .text(let text): value = .choices([SurveyQuestionChoice(id: text, text: text)])
+                }
+            default:
+                value = answer.value
+            }
+            return SurveyAnswerPayload(value: value, mistakes: answer.mistakes, passed: answer.passed, grade: answer.grade)
         }
     }
     func submitPublicSurvey(answers: [SurveyAnswerPayload]) async -> Bool {

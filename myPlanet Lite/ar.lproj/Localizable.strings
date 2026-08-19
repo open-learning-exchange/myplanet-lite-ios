@@ -89,6 +89,15 @@
 "register_language_level_prompt" = "اللغة والمستوى";
 "register_language_level_helper" = "اختر اللغة والمستوى الذي تفضّله.";
 "language_label" = "اللغة";
+"survey_tab_team" = "استبيانات الفريق";
+"survey_tab_adopted" = "المعتمدة";
+"survey_tab_pending" = "قيد الانتظار";
+"survey_tab_drafts" = "المسودات";
+"survey_response_saved_server_error" = "تم الوصول إلى الخادم لكنه لم يقبل الإجابة. حُفظت في قيد الانتظار للمحاولة مرة أخرى.";
+"survey_draft_exit_title" = "مغادرة الاستبيان؟";
+"survey_draft_exit_message" = "هل تريد حفظ مسودة للمتابعة لاحقًا؟";
+"survey_draft_save_exit" = "حفظ المسودة والمغادرة";
+"survey_draft_discard" = "تجاهل المسودة";
 "level_label" = "المستوى";
 "select_option" = "اختر";
 "register_license_prompt" = "اقبل الترخيص";

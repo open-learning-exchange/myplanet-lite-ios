@@ -41,12 +41,21 @@ extension SurveyResponseIntroView {
             footer
         }
         .background(Color.white.ignoresSafeArea())
+        .interactiveDismissDisabled(allowsProgressDrafts)
+        .task {
+            restoreOrCreateProgressDraft()
+        }
         .onChange(of: includeAdditionalDetails) { _, isEnabled in
             if isEnabled {
                 synchronizeBirthDateWithBirthYear()
             }
             if !isEnabled, currentStep > 1 {
                 currentStep = 1
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                saveProgressDraft()
             }
         }
         .alert(localizedText("survey_response_pending_title"), isPresented: $showDraftSavedAlert) {
@@ -56,11 +65,28 @@ extension SurveyResponseIntroView {
         } message: {
             Text(localizedText(draftSavedMessageKey))
         }
+        .confirmationDialog(
+            localizedText("survey_draft_exit_title"),
+            isPresented: $showExitDraftConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button(localizedText("survey_draft_save_exit")) {
+                saveProgressDraft()
+                dismiss()
+            }
+            Button(localizedText("survey_draft_discard"), role: .destructive) {
+                discardProgressDraft()
+                dismiss()
+            }
+            Button(localizedText("cancel"), role: .cancel) {}
+        } message: {
+            Text(localizedText("survey_draft_exit_message"))
+        }
     }
     var header: some View {
         HStack {
             Button {
-                dismiss()
+                requestSurveyExit()
             } label: {
                 Image(systemName: "arrow.left")
                     .font(.system(size: 22, weight: .semibold))
@@ -339,7 +365,7 @@ extension SurveyResponseIntroView {
     }
     @ViewBuilder
     func questionInput(for question: SurveyQuestion) -> some View {
-        let key = question.storageKey
+        let key = answerKey(for: question)
         switch question.normalizedType {
         case "textarea":
             TextEditor(text: binding(for: key, in: $textAnswers))

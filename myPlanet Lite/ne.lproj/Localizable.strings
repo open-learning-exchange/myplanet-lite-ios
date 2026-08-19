@@ -89,6 +89,15 @@
 "register_language_level_prompt" = "भाषा र स्तर";
 "register_language_level_helper" = "तपाईंले चाहेको भाषा र स्तर छान्नुहोस्।";
 "language_label" = "भाषा";
+"survey_tab_team" = "टोली सर्वेक्षण";
+"survey_tab_adopted" = "अपनाइएका";
+"survey_tab_pending" = "पेन्डिङ";
+"survey_tab_drafts" = "मस्यौदा";
+"survey_response_saved_server_error" = "सर्भरमा पुगियो तर उत्तर स्वीकार भएन। फेरि प्रयास गर्न यसलाई पेन्डिङमा सुरक्षित गरिएको छ।";
+"survey_draft_exit_title" = "सर्वेक्षण छोड्ने?";
+"survey_draft_exit_message" = "पछि जारी राख्न मस्यौदा सुरक्षित गर्ने?";
+"survey_draft_save_exit" = "मस्यौदा सुरक्षित गरी निस्कनुहोस्";
+"survey_draft_discard" = "मस्यौदा हटाउनुहोस्";
 "level_label" = "स्तर";
 "select_option" = "छान्नुहोस्";
 "register_license_prompt" = "लाइसेन्स स्वीकार गर्नुहोस्";

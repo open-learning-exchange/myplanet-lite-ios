@@ -89,6 +89,15 @@
 "register_language_level_prompt" = "भाषा और स्तर";
 "register_language_level_helper" = "अपनी पसंद की भाषा और स्तर चुनें।";
 "language_label" = "भाषा";
+"survey_tab_team" = "टीम सर्वेक्षण";
+"survey_tab_adopted" = "अपनाए गए";
+"survey_tab_pending" = "लंबित";
+"survey_tab_drafts" = "ड्राफ़्ट";
+"survey_response_saved_server_error" = "सर्वर उपलब्ध था लेकिन उसने उत्तर स्वीकार नहीं किया। दोबारा प्रयास करने के लिए इसे लंबित में सहेजा गया है।";
+"survey_draft_exit_title" = "सर्वेक्षण छोड़ें?";
+"survey_draft_exit_message" = "क्या आप बाद में जारी रखने के लिए ड्राफ़्ट सहेजना चाहते हैं?";
+"survey_draft_save_exit" = "ड्राफ़्ट सहेजें और छोड़ें";
+"survey_draft_discard" = "ड्राफ़्ट हटाएँ";
 "level_label" = "स्तर";
 "select_option" = "चुनें";
 "register_license_prompt" = "लाइसेंस स्वीकार करें";

@@ -95,7 +95,8 @@ struct SurveyQuestion: Codable {
     }
 
     var storageKey: String {
-        id ?? "\(body.hashValue)"
+        let normalizedID = id?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return normalizedID.isEmpty ? "body:\(body)" : "id:\(normalizedID)|body:\(body)"
     }
 
     var structureKey: String {

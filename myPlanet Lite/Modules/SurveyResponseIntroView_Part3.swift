@@ -166,6 +166,7 @@ extension SurveyResponseIntroView {
             canReachServerWhenSaved: canReachServer
         )
         SurveyResponseDraftStore.save(draft)
+        discardProgressDraft()
         onDraftSaved()
     }
     func respondentDraft() -> SurveyRespondentDraft {
@@ -250,15 +251,15 @@ extension SurveyResponseIntroView {
         }
         return text
     }
-    func surveyAnswerPayload(for question: SurveyQuestion, submissionQuestion: SurveyQuestion?) -> SurveyAnswerPayload {
+    func surveyAnswerPayload(for question: SurveyQuestion, submissionQuestion: SurveyQuestion?, index: Int? = nil) -> SurveyAnswerPayload {
         let questionForScoring = submissionQuestion ?? question
         return SurveyAnswerPayload.survey(
-            value: surveyAnswerValue(for: question, submissionQuestion: submissionQuestion),
+            value: surveyAnswerValue(for: question, submissionQuestion: submissionQuestion, index: index),
             question: questionForScoring
         )
     }
-    func surveyAnswerValue(for question: SurveyQuestion, submissionQuestion: SurveyQuestion?) -> SurveyAnswerValue {
-        let key = question.storageKey
+    func surveyAnswerValue(for question: SurveyQuestion, submissionQuestion: SurveyQuestion?, index: Int? = nil) -> SurveyAnswerValue {
+        let key = answerKey(for: question, index: index)
         switch question.normalizedType {
         case "select":
             guard let selectedChoice = selectedSingleChoices[key] else {
@@ -269,7 +270,7 @@ extension SurveyResponseIntroView {
             }
             return .choice(submissionChoice(matching: selectedChoice, in: submissionQuestion) ?? selectedChoice)
         case "selectmultiple":
-            return .choices(selectedMultipleChoices(for: question, submissionQuestion: submissionQuestion))
+            return .choices(selectedMultipleChoices(for: question, submissionQuestion: submissionQuestion, index: index))
         case "ratingscale":
             return .text("\(ratingAnswers[key, default: 0])")
         case "input", "textarea":
@@ -279,15 +280,30 @@ extension SurveyResponseIntroView {
         }
     }
     func selectedMultipleChoices(for question: SurveyQuestion) -> [SurveyQuestionChoice] {
-        selectedMultipleChoices(for: question, submissionQuestion: nil)
+        selectedMultipleChoices(for: question, submissionQuestion: nil, index: nil)
     }
-    func selectedMultipleChoices(for question: SurveyQuestion, submissionQuestion: SurveyQuestion?) -> [SurveyQuestionChoice] {
-        let key = question.storageKey
+    func selectedMultipleChoices(for question: SurveyQuestion, submissionQuestion: SurveyQuestion? = nil, index: Int? = nil) -> [SurveyQuestionChoice] {
+        let key = answerKey(for: question, index: index)
         let selectedIDs = selectedMultipleChoiceIDs[key, default: []]
         return question.allChoices.compactMap { choice in
             guard selectedIDs.contains(choice.id) else { return nil }
             return choice.isOther ? otherChoice(for: key) : (submissionChoice(matching: choice, in: submissionQuestion) ?? choice)
         }
+    }
+    func answerKey(for question: SurveyQuestion, index: Int? = nil) -> String {
+        if let index {
+            return "question:\(index)"
+        }
+        let currentIndex = currentStep - firstQuestionStep
+        if survey.questions.indices.contains(currentIndex) {
+            return "question:\(currentIndex)"
+        }
+        if let locatedIndex = survey.questions.firstIndex(where: {
+            $0.id == question.id && $0.body == question.body && $0.normalizedType == question.normalizedType
+        }) {
+            return "question:\(locatedIndex)"
+        }
+        return question.storageKey
     }
     func submissionQuestion(at index: Int) -> SurveyQuestion? {
         submissionSurvey.questions.indices.contains(index) ? submissionSurvey.questions[index] : nil

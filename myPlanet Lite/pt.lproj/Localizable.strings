@@ -89,6 +89,15 @@
 "register_language_level_prompt" = "Idioma e nível";
 "register_language_level_helper" = "Selecione o idioma e o nível que você prefere.";
 "language_label" = "Idioma";
+"survey_tab_team" = "Da equipe";
+"survey_tab_adopted" = "Adotadas";
+"survey_tab_pending" = "Pendentes";
+"survey_tab_drafts" = "Rascunhos";
+"survey_response_saved_server_error" = "O servidor foi alcançado, mas não aceitou a resposta. Ela foi salva em Pendentes para tentar novamente.";
+"survey_draft_exit_title" = "Sair da pesquisa?";
+"survey_draft_exit_message" = "Deseja salvar um rascunho para continuar depois?";
+"survey_draft_save_exit" = "Salvar e sair";
+"survey_draft_discard" = "Descartar rascunho";
 "level_label" = "Nível";
 "select_option" = "Selecionar";
 "register_license_prompt" = "Aceite a licença";

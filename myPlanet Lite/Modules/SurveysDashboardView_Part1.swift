@@ -10,15 +10,25 @@ extension SurveysDashboardView {
             if selectedTab == .pending {
                 return pendingDrafts.map(pendingSurveyItem(from:))
             }
+            if selectedTab == .drafts {
+                return responseDrafts
+                    .filter { draft in
+                        downloadedSurveys.contains { $0.id == draft.survey.id && $0.teamId == draft.teamId }
+                    }
+                    .map(progressSurveyItem(from:))
+            }
             return allItems.filter { $0.isDownloaded }
         }
         if selectedTab == .pending {
             return pendingDrafts.map(pendingSurveyItem(from:))
         }
+        if selectedTab == .drafts {
+            return responseDrafts.map(progressSurveyItem(from:))
+        }
         return allItems.filter { $0.tab == selectedTab }
     }
     var visibleTabs: [SurveyTab] {
-        isOffline ? [.team, .pending] : SurveyTab.allCases
+        SurveyTab.allCases
     }
     func pendingSurveyItem(from draft: SurveyResponseDraft) -> SurveyItem {
         SurveyItem(
@@ -31,6 +41,20 @@ extension SurveysDashboardView {
             title: draft.survey.name.isEmpty ? "Sin titulo" : draft.survey.name,
             description: draft.survey.description?.trimmingCharacters(in: .whitespacesAndNewlines),
             metadata: draft.savedAt.formatted(date: .abbreviated, time: .shortened),
+            status: .open
+        )
+    }
+    func progressSurveyItem(from draft: SurveyProgressDraft) -> SurveyItem {
+        SurveyItem(
+            id: draft.key,
+            tab: .drafts,
+            survey: draft.survey,
+            submissionSurvey: draft.submissionSurvey,
+            isDownloaded: downloadedSurveys.contains { $0.id == draft.survey.id && $0.teamId == draft.teamId },
+            sourceServerHost: draft.serverHost,
+            title: draft.survey.name.isEmpty ? localizedSurveyText("survey_response_untitled") : draft.survey.name,
+            description: draft.survey.description,
+            metadata: draft.updatedAt.formatted(date: .abbreviated, time: .shortened),
             status: .open
         )
     }
@@ -52,12 +76,36 @@ extension SurveysDashboardView {
                         .font(.subheadline.weight(.semibold))
                         .foregroundColor(Color("greenOleLogo"))
 
-                    Picker("Surveys Source", selection: $selectedTab) {
-                        ForEach(visibleTabs) { tab in
-                            Text(isOffline && tab == .team ? "Descargadas" : tab.title).tag(tab)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(visibleTabs) { tab in
+                                Button {
+                                    selectedTab = tab
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Text(LocalizedStringKey(tab.title))
+                                        let count = badgeCount(for: tab)
+                                        if count > 0 {
+                                            Text("\(count)")
+                                                .font(.caption2.bold())
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(Color("greenOleLogo"))
+                                                .foregroundColor(.white)
+                                                .clipShape(Capsule())
+                                        }
+                                    }
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(selectedTab == tab ? .white : .black)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(selectedTab == tab ? Color("button_primary") : Color.gray.opacity(0.12))
+                                    .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
-                    .pickerStyle(.segmented)
 
                     if isLoading {
                         Spacer()
@@ -101,7 +149,7 @@ extension SurveysDashboardView {
                                             Spacer(minLength: 0)
                                         }
 
-                                        if !isOffline && selectedTab != .pending {
+                                        if !isOffline && (selectedTab == .team || selectedTab == .imported) {
                                             HStack {
                                                 Spacer()
                                                 Button {
@@ -138,11 +186,13 @@ extension SurveysDashboardView {
                                             selectedPendingDraft = PendingDraftSelection(draft: draft)
                                         } else {
                                             openedSurveyIDs.insert(item.id)
+                                            SurveyLocalStatusStore.set(.viewed, username: rememberedUsername, surveyId: item.survey.id)
                                             selectedSurveyForResponse = SurveyResponseSelection(
                                                 displaySurvey: item.survey,
                                                 submissionSurvey: item.submissionSurvey,
                                                 isDownloaded: item.isDownloaded,
-                                                sourceServerHost: item.sourceServerHost
+                                                sourceServerHost: item.sourceServerHost,
+                                                progressDraftKey: selectedTab == .drafts ? item.id : nil
                                             )
                                         }
                                     }
@@ -162,6 +212,9 @@ extension SurveysDashboardView {
         }
         .onAppear {
             pendingDrafts = SurveyResponseDraftStore.load()
+            responseDrafts = SurveyProgressDraftStore.load().filter {
+                $0.teamId == selectedTeamId && $0.owner.caseInsensitiveCompare(rememberedUsername) == .orderedSame
+            }
             downloadedSurveys = SurveyDownloadedStore.load()
         }
         .onChange(of: isOffline) { _, offline in
@@ -169,10 +222,16 @@ extension SurveysDashboardView {
                 selectedTab = .team
             }
             pendingDrafts = SurveyResponseDraftStore.load()
+            responseDrafts = SurveyProgressDraftStore.load().filter {
+                $0.teamId == selectedTeamId && $0.owner.caseInsensitiveCompare(rememberedUsername) == .orderedSame
+            }
             downloadedSurveys = SurveyDownloadedStore.load()
         }
         .task(id: "\(selectedTeamId)|\(appLanguage)|\(surveyTranslationsEnabled)|\(aiConsentAccepted)|\(isOffline)") {
             pendingDrafts = SurveyResponseDraftStore.load()
+            responseDrafts = SurveyProgressDraftStore.load().filter {
+                $0.teamId == selectedTeamId && $0.owner.caseInsensitiveCompare(rememberedUsername) == .orderedSame
+            }
             downloadedSurveys = SurveyDownloadedStore.load()
             await loadSurveys()
         }
@@ -180,15 +239,18 @@ extension SurveysDashboardView {
             SurveyResponseIntroView(
                 survey: survey.displaySurvey,
                 submissionSurvey: survey.submissionSurvey,
-                shouldSavePendingOnly: survey.isDownloaded,
+                shouldSavePendingOnly: isOffline,
                 serverHost: survey.sourceServerHost,
                 authSessionCookie: authSessionCookie,
                 selectedTeamId: selectedTeamId,
-                selectedTeamName: selectedTeamName
+                selectedTeamName: selectedTeamName,
+                progressDraftKey: survey.progressDraftKey
             ) {
                 pendingDrafts = SurveyResponseDraftStore.load()
+                responseDrafts = SurveyProgressDraftStore.load().filter {
+                    $0.teamId == selectedTeamId && $0.owner.caseInsensitiveCompare(rememberedUsername) == .orderedSame
+                }
                 downloadedSurveys = SurveyDownloadedStore.load()
-                selectedTab = .pending
                 Task {
                     await loadSurveys()
                 }
@@ -202,6 +264,16 @@ extension SurveysDashboardView {
             ) {
                 pendingDrafts = SurveyResponseDraftStore.load()
             }
+        }
+    }
+    func badgeCount(for tab: SurveyTab) -> Int {
+        switch tab {
+        case .team, .imported:
+            return allItems.filter { $0.tab == tab && $0.status == .new }.count
+        case .pending:
+            return pendingDrafts.filter { $0.teamId == selectedTeamId }.count
+        case .drafts:
+            return responseDrafts.filter { $0.teamId == selectedTeamId }.count
         }
     }
     func surveyIconName(for item: SurveyItem) -> String {

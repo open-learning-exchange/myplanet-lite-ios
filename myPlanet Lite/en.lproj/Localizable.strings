@@ -89,6 +89,15 @@
 "register_language_level_prompt" = "Language and level";
 "register_language_level_helper" = "Select the language and level you prefer.";
 "language_label" = "Language";
+"survey_tab_team" = "Team surveys";
+"survey_tab_adopted" = "Adopted";
+"survey_tab_pending" = "Pending";
+"survey_tab_drafts" = "Drafts";
+"survey_response_saved_server_error" = "The server could be reached but did not accept the response. It was saved in Pending so you can try again.";
+"survey_draft_exit_title" = "Leave survey?";
+"survey_draft_exit_message" = "Would you like to save a draft and continue later?";
+"survey_draft_save_exit" = "Save draft and leave";
+"survey_draft_discard" = "Discard draft";
 "level_label" = "Level";
 "select_option" = "Select";
 "register_license_prompt" = "Accept the license";

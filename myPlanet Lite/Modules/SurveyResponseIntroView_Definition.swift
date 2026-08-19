@@ -26,8 +26,10 @@ struct SurveyResponseIntroView: View {
     let authSessionCookie: String
     let selectedTeamId: String
     let selectedTeamName: String
+    let progressDraftKey: String?
     let onDraftSaved: () -> Void
     @Environment(\.dismiss) var dismiss
+    @Environment(\.scenePhase) var scenePhase
     @AppStorage("app_language") var appLanguage = "en"
     @AppStorage("remembered_username") var rememberedUsername = ""
     @AppStorage("remembered_password") var rememberedPassword = ""
@@ -58,4 +60,8 @@ struct SurveyResponseIntroView: View {
     @State var isSubmitting = false
     @State var showDraftSavedAlert = false
     @State var draftSavedMessageKey = "survey_response_saved_pending"
+    @State var submissionReachedServer = false
+    @State var showExitDraftConfirmation = false
+    @State var didRestoreProgressDraft = false
+    @State var activeProgressDraftKey: String? = nil
 }

@@ -89,6 +89,15 @@
 "register_language_level_prompt" = "Luqad iyo heer";
 "register_language_level_helper" = "Dooro luqadda iyo heerka aad doorbideyso.";
 "language_label" = "Luqad";
+"survey_tab_team" = "Sahannada kooxda";
+"survey_tab_adopted" = "La qaatay";
+"survey_tab_pending" = "Sugaya";
+"survey_tab_drafts" = "Qabyo";
+"survey_response_saved_server_error" = "Seerfarka waa la gaaray laakiin jawaabta ma aqbalin. Waxaa lagu kaydiyey Sugaya si mar kale loo tijaabiyo.";
+"survey_draft_exit_title" = "Ka bax sahanka?";
+"survey_draft_exit_message" = "Ma rabtaa inaad kaydiso qabyo si aad mar dambe u sii waddo?";
+"survey_draft_save_exit" = "Kaydi oo ka bax";
+"survey_draft_discard" = "Tuur qabyo";
 "level_label" = "Heer";
 "select_option" = "Dooro";
 "register_license_prompt" = "Oggolow shatiga";

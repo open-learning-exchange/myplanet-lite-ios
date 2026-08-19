@@ -10,14 +10,16 @@ struct SurveysDashboardView: View {
         case team
         case imported
         case pending
+        case drafts
 
         var id: String { rawValue }
 
         var title: String {
             switch self {
-            case .team: return "Equipo"
-            case .imported: return "Importadas"
-            case .pending: return "Pendientes"
+            case .team: return "survey_tab_team"
+            case .imported: return "survey_tab_adopted"
+            case .pending: return "survey_tab_pending"
+            case .drafts: return "survey_tab_drafts"
             }
         }
     }
@@ -52,13 +54,21 @@ struct SurveysDashboardView: View {
         let submissionSurvey: SurveyDocument
         let isDownloaded: Bool
         let sourceServerHost: String
+        let progressDraftKey: String?
 
-        init(displaySurvey: SurveyDocument, submissionSurvey: SurveyDocument, isDownloaded: Bool, sourceServerHost: String) {
+        init(
+            displaySurvey: SurveyDocument,
+            submissionSurvey: SurveyDocument,
+            isDownloaded: Bool,
+            sourceServerHost: String,
+            progressDraftKey: String? = nil
+        ) {
             self.id = displaySurvey.id
             self.displaySurvey = displaySurvey
             self.submissionSurvey = submissionSurvey
             self.isDownloaded = isDownloaded
             self.sourceServerHost = sourceServerHost
+            self.progressDraftKey = progressDraftKey
         }
     }
     struct PendingDraftSelection: Identifiable {
@@ -81,6 +91,7 @@ struct SurveysDashboardView: View {
     @State var openedSurveyIDs: Set<String> = []
     @State var allItems: [SurveyItem] = []
     @State var pendingDrafts: [SurveyResponseDraft] = []
+    @State var responseDrafts: [SurveyProgressDraft] = []
     @State var downloadedSurveys: [SurveyDownloadedItem] = []
     @State var selectedSurveyForResponse: SurveyResponseSelection?
     @State var selectedPendingDraft: PendingDraftSelection?

@@ -80,8 +80,15 @@ extension SurveysDashboardView {
             title: survey.name.isEmpty ? "Sin titulo" : survey.name,
             description: description?.isEmpty == true ? nil : description,
             metadata: "\(questionText) · \(completedText)\(downloadedText)",
-            status: .new
+            status: dashboardStatus(for: survey.id)
         )
+    }
+    func dashboardStatus(for surveyId: String) -> SurveyStatus {
+        switch SurveyLocalStatusStore.status(username: rememberedUsername, surveyId: surveyId) {
+        case .new: return .new
+        case .viewed: return .open
+        case .completed: return .finish
+        }
     }
     func localizedSurveyText(_ key: String) -> String {
         guard let path = Bundle.main.path(forResource: appLanguage, ofType: "lproj"),
