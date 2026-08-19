@@ -4,11 +4,11 @@ struct TeamMembersDashboardView: View {
     let context: TeamMembersContext
     let serverHost: String
     let sessionCookie: String
+    let sessionPassword: String
     let serverPlanetCode: String
     let serverParentCode: String
     let isOffline: Bool
     @AppStorage("remembered_username") private var username = ""
-    @AppStorage("remembered_password") private var password = ""
     @State private var members: [TeamMemberItem] = []
     @State private var requests: [TeamRequestItem] = []
     @State private var searchText = ""
@@ -21,7 +21,7 @@ struct TeamMembersDashboardView: View {
     @State private var showInvite = false
 
     private var client: TeamMembersClient {
-        TeamMembersClient(baseURL: serverHost, username: username, password: password, sessionCookie: sessionCookie)
+        TeamMembersClient(baseURL: serverHost, username: username, password: sessionPassword, sessionCookie: sessionCookie)
     }
     private var currentUsername: String {
         username.replacingOccurrences(of: "org.couchdb.user:", with: "", options: [.caseInsensitive])

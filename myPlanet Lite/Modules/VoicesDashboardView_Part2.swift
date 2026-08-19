@@ -36,6 +36,13 @@ extension VoicesDashboardView {
             ]
         }
 
+        // Replies never belong to the main feed. Filtering them on the server keeps
+        // pagination aligned with the number of visible voices.
+        selector["$or"] = [
+            ["replyTo": ["$exists": false]],
+            ["replyTo": ""]
+        ]
+
         let requestBody: [String: Any] = [
             "selector": selector,
             "skip": skip,
@@ -55,10 +62,12 @@ extension VoicesDashboardView {
         request.httpBody = bodyData
 
         do {
+            appLog("[Voices] POST news/_find skip=\(skip) limit=\(limit)")
             let (data, response) = try await URLSession.shared.data(for: request)
 
             guard let httpResponse = response as? HTTPURLResponse,
                   (200...299).contains(httpResponse.statusCode) else {
+                appLog("[Voices] news/_find invalid HTTP response")
                 return ([], 0)
             }
 
@@ -66,6 +75,7 @@ extension VoicesDashboardView {
             do {
                 decoded = try JSONDecoder().decode(VoiceQueryResponse.self, from: data)
             } catch is DecodingError {
+                appLog("[Voices] news/_find decoding failed")
                 return ([], 0)
             } catch {
                 return ([], 0)
@@ -115,6 +125,7 @@ extension VoicesDashboardView {
 
             return (posts, serverCount)
         } catch {
+            appLog("[Voices] news/_find request failed: \(error.localizedDescription)")
             return ([], 0)
         }
     }
@@ -138,6 +149,7 @@ extension VoicesDashboardView {
             request.setValue("AuthSession=\(authSessionCookie)", forHTTPHeaderField: "Cookie")
         }
         request.httpBody = bodyData
+        request.timeoutInterval = 12
 
         do {
             let (data, _) = try await URLSession.shared.data(for: request)
@@ -265,7 +277,8 @@ extension VoicesDashboardView {
 
         if FileManager.default.fileExists(atPath: localURL.path),
            let data = try? Data(contentsOf: localURL),
-           UIImage(data: data) != nil {
+           let image = UIImage(data: data) {
+            VoiceImageMemoryCache.store(image, for: path)
             return localURL
         }
 
@@ -279,10 +292,11 @@ extension VoicesDashboardView {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse,
                   (200...299).contains(httpResponse.statusCode),
-                  UIImage(data: data) != nil else {
+                  let image = UIImage(data: data) else {
                 return nil
             }
 
+            VoiceImageMemoryCache.store(image, for: path)
             try data.write(to: localURL, options: .atomic)
 
             let cacheRequest = URLRequest(url: remoteURL, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 30)
@@ -318,19 +332,7 @@ extension VoicesDashboardView {
         return directory.appendingPathComponent(safeName)
     }
     func localImage(for path: String) -> UIImage? {
-        if let localURL = localImagePaths[path],
-           let data = try? Data(contentsOf: localURL),
-           let image = UIImage(data: data) {
-            return image
-        }
-
-        guard let localURL = localFileURL(for: path),
-              let data = try? Data(contentsOf: localURL),
-              let image = UIImage(data: data) else {
-            return nil
-        }
-
-        return image
+        VoiceImageMemoryCache.image(for: path)
     }
     func markdownText(from message: String) -> AttributedString {
         VoiceUIHelper.markdownText(from: message)

@@ -37,4 +37,6 @@ struct ContentView: View {
     @AppStorage("remembered_password") var rememberedPassword = ""
     @AppStorage("ai_consent_accepted") var aiConsentAccepted = false
     @State var isAutoLoggingIn = false
+    @State var activeSessionUsername = ""
+    @State var activeSessionPassword = ""
 }

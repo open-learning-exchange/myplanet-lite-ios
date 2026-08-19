@@ -12,6 +12,7 @@ struct DashboardView: View {
     let planetCode: String
     let parentCode: String
     let authSessionCookie: String
+    let sessionPassword: String
     let onLogout: () -> Void
     @AppStorage("selected_team_id") private var selectedTeamId = ""
     @AppStorage("selected_team_name") private var selectedTeamName = ""
@@ -325,6 +326,7 @@ struct DashboardView: View {
                 ),
                 serverHost: serverHost,
                 sessionCookie: authSessionCookie,
+                sessionPassword: sessionPassword,
                 serverPlanetCode: planetCode,
                 serverParentCode: parentCode,
                 isOffline: networkMonitor.isOffline
@@ -332,7 +334,18 @@ struct DashboardView: View {
                 .opacity(selectedNavItem == .teams ? 1 : 0)
                 .disabled(selectedNavItem != .teams)
 
-            PlaceholderDashboardView(title: "Courses")
+            CoursesDashboardView(
+                session: CoursesSession(
+                    baseURL: serverHost,
+                    username: username,
+                    password: sessionPassword,
+                    sessionCookie: authSessionCookie,
+                    parentCode: parentCode,
+                    serverCode: planetCode,
+                    teamId: selectedTeamId
+                ),
+                isOffline: networkMonitor.isOffline
+            )
                 .opacity(selectedNavItem == .courses ? 1 : 0)
                 .disabled(selectedNavItem != .courses)
         }

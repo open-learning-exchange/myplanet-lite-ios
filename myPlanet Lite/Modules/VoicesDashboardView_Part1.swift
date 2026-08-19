@@ -317,31 +317,39 @@ extension VoicesDashboardView {
         isLoading = true
         defer { isLoading = false }
 
-        var foundNewVoices = false
-        var attempts = 0
+        let pageSize = 20
+        let requestedSkip = skip
+        let startedAt = Date()
+        appLog("[Voices] load start source=\(source.rawValue) team=\(selectedTeamName) skip=\(requestedSkip)")
+        let (fetchedVoices, serverCount) = await fetchVoices(skip: requestedSkip, limit: pageSize)
+        appLog("[Voices] fetch end skip=\(requestedSkip) server=\(serverCount) visible=\(fetchedVoices.count) elapsed=\(String(format: "%.2f", Date().timeIntervalSince(startedAt)))s")
 
-        while !foundNewVoices && canLoadMore && attempts < 5 {
-            attempts += 1
-            let (newVoices, serverCount) = await fetchVoices(skip: skip, limit: 20)
-
-            if serverCount < 20 {
-                canLoadMore = false
-            }
-
-            skip += serverCount
-
-            if !newVoices.isEmpty {
-                await cacheImagesForVoices(newVoices)
-                voices.append(contentsOf: newVoices)
-                foundNewVoices = true
-                lastLoadTriggerVoiceID = nil
-            } else if !canLoadMore {
-                break
-            }
-        }
-
-        if !foundNewVoices {
+        guard serverCount > 0 else {
             canLoadMore = false
+            lastLoadTriggerVoiceID = voices.last?.id
+            appLog("[Voices] pagination finished: empty page")
+            return
         }
+
+        skip = requestedSkip + serverCount
+        let existingIDs = Set(voices.map(\.id))
+        var pageIDs = Set<String>()
+        let newVoices = fetchedVoices.filter {
+            !existingIDs.contains($0.id) && pageIDs.insert($0.id).inserted
+        }
+
+        if !newVoices.isEmpty {
+            voices.append(contentsOf: newVoices)
+            // Image downloads must never keep the feed spinner active. Cells display
+            // placeholders and update independently when their authenticated images arrive.
+            Task { await cacheImagesForVoices(newVoices) }
+        }
+
+        // A short page is the definitive end. A full page containing only IDs that
+        // were already shown indicates a non-advancing/unstable server result, so it
+        // must also stop instead of retriggering forever from the last visible row.
+        canLoadMore = serverCount == pageSize && !newVoices.isEmpty
+        lastLoadTriggerVoiceID = canLoadMore ? nil : voices.last?.id
+        appLog("[Voices] load finish added=\(newVoices.count) total=\(voices.count) canLoadMore=\(canLoadMore)")
     }
 }

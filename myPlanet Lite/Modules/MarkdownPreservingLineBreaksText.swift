@@ -9,6 +9,11 @@ struct MarkdownPreservingLineBreaksText: View {
     let font: Font
     let color: Color
 
+    private enum Block {
+        case line(String)
+        case table([[String]])
+    }
+
     private var lines: [String] {
         text.replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
@@ -16,16 +21,65 @@ struct MarkdownPreservingLineBreaksText: View {
             .map(String.init)
     }
 
+    private var blocks: [Block] {
+        var result: [Block] = []
+        var index = 0
+        while index < lines.count {
+            if index + 1 < lines.count,
+               let header = tableCells(from: lines[index]),
+               isTableSeparator(lines[index + 1], columnCount: header.count) {
+                var rows = [header]
+                index += 2
+                while index < lines.count, let row = tableCells(from: lines[index]) {
+                    rows.append(normalized(row, count: header.count))
+                    index += 1
+                }
+                result.append(.table(rows))
+            } else {
+                result.append(.line(lines[index]))
+                index += 1
+            }
+        }
+        return result
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                if line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Spacer()
-                        .frame(height: 6)
-                } else {
-                    markdownLine(line)
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                switch block {
+                case .line(let line):
+                    if line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Spacer().frame(height: 6)
+                    } else {
+                        markdownLine(line)
+                    }
+                case .table(let rows):
+                    markdownTable(rows)
                 }
             }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func markdownTable(_ rows: [[String]]) -> some View {
+        ScrollView(.horizontal, showsIndicators: true) {
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, row in
+                    HStack(spacing: 0) {
+                        ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
+                            Text(VoiceUIHelper.markdownText(from: cell))
+                                .font(rowIndex == 0 ? font.weight(.semibold) : font)
+                                .foregroundColor(color)
+                                .frame(minWidth: 120, maxWidth: 220, alignment: .leading)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .overlay(Rectangle().stroke(color.opacity(0.22), lineWidth: 0.5))
+                        }
+                    }
+                    .background(rowIndex == 0 ? color.opacity(0.09) : Color.clear)
+                }
+            }
+            .padding(.vertical, 4)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -101,5 +155,27 @@ struct MarkdownPreservingLineBreaksText: View {
             return nil
         }
         return (String(line[...separator]), String(line[line.index(after: textStart)...]))
+    }
+
+    private func tableCells(from line: String) -> [String]? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.contains("|") else { return nil }
+        let content = trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "|"))
+        let cells = content.split(separator: "|", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        return cells.count >= 2 ? cells : nil
+    }
+
+    private func isTableSeparator(_ line: String, columnCount: Int) -> Bool {
+        guard let cells = tableCells(from: line), cells.count == columnCount else { return false }
+        return cells.allSatisfy { cell in
+            cell.range(of: #"^:?-{3,}:?$"#, options: .regularExpression) != nil
+        }
+    }
+
+    private func normalized(_ cells: [String], count: Int) -> [String] {
+        if cells.count == count { return cells }
+        if cells.count > count { return Array(cells.prefix(count)) }
+        return cells + Array(repeating: "", count: count - cells.count)
     }
 }

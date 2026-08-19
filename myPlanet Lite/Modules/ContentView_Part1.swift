@@ -12,11 +12,12 @@ extension ContentView {
                     DashboardView(
                         avatarImageData: Data(base64Encoded: avatarImageBase64),
                         displayName: profileDisplayName,
-                        username: profileUsername,
+                        username: activeSessionUsername.isEmpty ? profileUsername : activeSessionUsername,
                         serverHost: selectedServerHost,
                         planetCode: planetCode,
                         parentCode: planetParentCode,
                         authSessionCookie: authSessionCookie,
+                        sessionPassword: activeSessionPassword,
                         onLogout: {
                             logout()
                         }
@@ -46,6 +47,7 @@ extension ContentView {
                             }
                         },
                         onLoginSuccess: { username in
+                            activeSessionUsername = username
                             isLoggedIn = true
                             Task {
                                 await loadAvatarIfNeeded(host: selectedServerHost, username: username)
@@ -320,11 +322,14 @@ extension ContentView {
         )
         isAutoLoggingIn = false
         if success {
+            activeSessionUsername = rememberedUsername
             isLoggedIn = true
             await loadAvatarIfNeeded(host: selectedServerHost, username: rememberedUsername)
         }
     }
     func logout() {
+        activeSessionUsername = ""
+        activeSessionPassword = ""
         authSessionCookie = ""
         isLoggedIn = false
         aiConsentAccepted = false
@@ -358,6 +363,10 @@ extension ContentView {
 
             if let loginResponse = try? JSONDecoder().decode(LoginResponse.self, from: data),
                loginResponse.ok {
+                await MainActor.run {
+                    activeSessionUsername = username
+                    activeSessionPassword = password
+                }
                 storeAuthCookie(from: httpResponse, url: url)
                 await sendLoginActivity(host: host, username: username)
                 await validateFavoriteTeamMembership(host: host, username: username, password: password)
