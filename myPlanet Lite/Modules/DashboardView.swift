@@ -73,7 +73,7 @@ struct DashboardView: View {
                 Spacer()
 
                 HStack {
-                    ForEach(networkMonitor.isOffline ? [.surveys] : DashboardNavItem.allCases) { item in
+                    ForEach(DashboardNavItem.allCases) { item in
                         Button {
                             selectedNavItem = item
                         } label: {
@@ -316,18 +316,25 @@ struct DashboardView: View {
                 .opacity(selectedNavItem == .surveys ? 1 : 0)
                 .disabled(selectedNavItem != .surveys)
 
-            PlaceholderDashboardView(title: "Teams")
+            TeamMembersDashboardView(
+                context: TeamMembersContext(
+                    teamId: selectedTeamId,
+                    teamName: selectedTeamName,
+                    teamPlanetCode: nil,
+                    teamType: "local"
+                ),
+                serverHost: serverHost,
+                sessionCookie: authSessionCookie,
+                serverPlanetCode: planetCode,
+                serverParentCode: parentCode,
+                isOffline: networkMonitor.isOffline
+            )
                 .opacity(selectedNavItem == .teams ? 1 : 0)
                 .disabled(selectedNavItem != .teams)
 
             PlaceholderDashboardView(title: "Courses")
                 .opacity(selectedNavItem == .courses ? 1 : 0)
                 .disabled(selectedNavItem != .courses)
-        }
-        .onChange(of: networkMonitor.isOffline) { _, isOffline in
-            if isOffline {
-                selectedNavItem = .surveys
-            }
         }
     }
 }
