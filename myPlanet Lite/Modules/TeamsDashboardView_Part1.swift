@@ -19,6 +19,13 @@ extension TeamsDashboardView {
                             .font(.title2.weight(.semibold))
                             .foregroundColor(.black)
                         Spacer()
+                        Button {
+                            showCreateTeam = true
+                        } label: {
+                            Image(systemName: "plus")
+                                .foregroundColor(.black)
+                        }
+                        .accessibilityLabel(Text(LocalizedStringKey("teams_create_title")))
                     }
 
                     Text(LocalizedStringKey("teams_subtitle"))
@@ -50,6 +57,7 @@ extension TeamsDashboardView {
                                     Spacer()
 
                                     HStack(spacing: 8) {
+                                        manageMenu(for: editTarget(for: team), isLeader: team.isLeader)
                                         Button {
                                             guard !team.isLeader else { return }
                                             pendingLeaveTeam = team
@@ -100,6 +108,8 @@ extension TeamsDashboardView {
 
                                         Spacer()
 
+                                        manageMenu(for: editTarget(for: team), isLeader: false)
+
                                         Button {
                                             guard !isJoinPending(for: team.id) else { return }
                                             Task {
@@ -143,6 +153,52 @@ extension TeamsDashboardView {
             Task {
                 await loadTeams()
             }
+            Task {
+                await refreshAdminRights()
+            }
+        }
+        .sheet(isPresented: $showCreateTeam) {
+            TeamEditorView(
+                target: nil, client: manageClient,
+                planetCode: userPlanetCode.isEmpty ? planetCode : userPlanetCode,
+                parentCode: planetParentCode,
+                onSaved: teamSaved
+            )
+        }
+        .sheet(item: $editingTeam) { target in
+            TeamEditorView(
+                target: target, client: manageClient,
+                planetCode: userPlanetCode.isEmpty ? planetCode : userPlanetCode,
+                parentCode: planetParentCode,
+                onSaved: teamSaved
+            )
+        }
+        .alert(
+            Text(LocalizedStringKey("teams_delete_title")),
+            isPresented: Binding(
+                get: { pendingDeleteTeam != nil },
+                set: { if !$0 { pendingDeleteTeam = nil } }
+            ),
+            presenting: pendingDeleteTeam
+        ) { target in
+            Button(LocalizedStringKey("cancel"), role: .cancel) {
+                pendingDeleteTeam = nil
+            }
+            Button(LocalizedStringKey("teams_manage_delete"), role: .destructive) {
+                pendingDeleteTeam = nil
+                Task { await deleteTeam(target) }
+            }
+        } message: { target in
+            Text(String(format: NSLocalizedString("teams_delete_message", comment: ""), target.name))
+        }
+        .alert(
+            Text(LocalizedStringKey(manageMessageKey ?? "")),
+            isPresented: Binding(
+                get: { manageMessageKey != nil },
+                set: { if !$0 { manageMessageKey = nil } }
+            )
+        ) {
+            Button(LocalizedStringKey("close"), role: .cancel) { manageMessageKey = nil }
         }
         .alert(
             Text(LocalizedStringKey("teams_leave_confirm_title")),
@@ -203,7 +259,10 @@ extension TeamsDashboardView {
                             name: team.name,
                             memberCount: memberCount,
                             isLeader: isLeader,
-                            membership: membership
+                            membership: membership,
+                            description: team.description,
+                            coverFileName: team.coverFileName,
+                            isPublic: team.isPublic
                         )
                     }
                 }
@@ -290,7 +349,8 @@ extension TeamsDashboardView {
         return docs.map {
             AvailableTeamSummary(
                 id: $0.id, name: $0.name,
-                teamType: $0.teamType, teamPlanetCode: $0.teamPlanetCode ?? $0.planetCode
+                teamType: $0.teamType, teamPlanetCode: $0.teamPlanetCode ?? $0.planetCode,
+                description: $0.description, coverFileName: $0.coverFileName, isPublic: $0.isPublic
             )
         }
     }
@@ -345,7 +405,7 @@ extension TeamsDashboardView {
             teamPlanetCode: team.teamPlanetCode.flatMap { $0.isEmpty ? nil : $0 } ?? userPlanetCode,
             userId: "org.couchdb.user:\(username)",
             userPlanetCode: userPlanetCode,
-            isLeader: false
+            createdDate: Int64(Date().timeIntervalSince1970 * 1000)
         )
 
         let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
@@ -382,6 +442,10 @@ extension TeamsDashboardView {
             }
             _ = await MainActor.run {
                 recentlyLeftTeamIds.remove(team.id)
+            }
+            if payload.teamType == "sync" {
+                // Best effort, like Planet: the request is saved even if the image copy fails.
+                _ = try? await manageClient.replicateProfileImage()
             }
             await loadTeams()
         } catch {

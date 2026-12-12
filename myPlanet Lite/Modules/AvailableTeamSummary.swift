@@ -9,4 +9,7 @@ struct AvailableTeamSummary: Identifiable {
     let name: String
     var teamType: String? = nil
     var teamPlanetCode: String? = nil
+    var description: String? = nil
+    var coverFileName: String? = nil
+    var isPublic = false
 }

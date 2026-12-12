@@ -22,4 +22,11 @@ struct TeamsDashboardView: View {
     @State var isLoading = true
     @State var hasStartedLoading = false
     @State var pendingLeaveTeam: TeamSummary?
+    @AppStorage("planet_code") var planetCode = ""
+    @AppStorage("planet_parent_code") var planetParentCode = ""
+    @State var isCurrentUserAdmin = false
+    @State var showCreateTeam = false
+    @State var editingTeam: TeamEditTarget?
+    @State var pendingDeleteTeam: TeamEditTarget?
+    @State var manageMessageKey: String?
 }

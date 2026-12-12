@@ -10,4 +10,7 @@ struct TeamSummary: Identifiable {
     let memberCount: Int
     let isLeader: Bool
     let membership: TeamMembership?
+    var description: String? = nil
+    var coverFileName: String? = nil
+    var isPublic = false
 }

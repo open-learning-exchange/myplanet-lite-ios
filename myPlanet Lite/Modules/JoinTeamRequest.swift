@@ -11,5 +11,5 @@ struct JoinTeamRequest: Encodable {
     let teamPlanetCode: String
     let userId: String
     let userPlanetCode: String
-    let isLeader: Bool
+    let createdDate: Int64
 }
