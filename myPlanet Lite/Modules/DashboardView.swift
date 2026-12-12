@@ -24,6 +24,8 @@ struct DashboardView: View {
     @State private var showTeamsWindow = false
     @State private var showProfile = false
     @State private var showLanguagePicker = false
+    @State private var showFeedback = false
+    @State private var showTeamCalendar = false
     @AppStorage("avatar_image_base64") private var currentAvatarBase64 = ""
     @AppStorage("profile_display_name") private var currentDisplayName = ""
     @AppStorage("app_language") private var appLanguage = "en"
@@ -118,10 +120,22 @@ struct DashboardView: View {
                 serverHost: serverHost,
                 username: username,
                 userPlanetCode: planetCode,
-                authSessionCookie: authSessionCookie
+                authSessionCookie: authSessionCookie,
+                sessionPassword: sessionPassword
             ) {
                 showTeamsWindow = false
             }
+        }
+        .sheet(isPresented: $showFeedback) {
+            FeedbackView(
+                writer: PlanetDocumentWriter(
+                    baseURL: serverHost, username: username,
+                    password: sessionPassword, sessionCookie: authSessionCookie
+                ),
+                screen: selectedNavItem.rawValue,
+                planetCode: planetCode,
+                parentCode: parentCode
+            )
         }
         .sheet(isPresented: $showProfile) {
             ProfileView(baseURL: serverHost, username: username)
@@ -233,6 +247,26 @@ struct DashboardView: View {
                 Spacer()
                     .frame(height: 3)
                 Button {
+                    showFeedback = true
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        showLeftMenu = false
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "bubble.left.and.exclamationmark.bubble.right")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 20, height: 20)
+                            .foregroundColor(.black)
+                        Text(LocalizedStringKey("feedback_dialog_title"))
+                            .foregroundColor(.black)
+                            .font(.body)
+                        Spacer()
+                    }
+                }
+                Spacer()
+                    .frame(height: 3)
+                Button {
                     onLogout()
                     withAnimation(.easeInOut(duration: 0.2)) {
                         showLeftMenu = false
@@ -317,20 +351,42 @@ struct DashboardView: View {
                 .opacity(selectedNavItem == .surveys ? 1 : 0)
                 .disabled(selectedNavItem != .surveys)
 
-            TeamMembersDashboardView(
-                context: TeamMembersContext(
-                    teamId: selectedTeamId,
-                    teamName: selectedTeamName,
-                    teamPlanetCode: nil,
-                    teamType: "local"
-                ),
-                serverHost: serverHost,
-                sessionCookie: authSessionCookie,
-                sessionPassword: sessionPassword,
-                serverPlanetCode: planetCode,
-                serverParentCode: parentCode,
-                isOffline: networkMonitor.isOffline
-            )
+            VStack(spacing: 0) {
+                Picker("Team Section", selection: $showTeamCalendar) {
+                    Text("teams_tab_members").tag(false)
+                    Text("teams_tab_calendar").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 8)
+
+                if showTeamCalendar {
+                    TeamCalendarView(
+                        client: TeamCalendarClient(
+                            baseURL: serverHost, username: username,
+                            password: sessionPassword, sessionCookie: authSessionCookie
+                        ),
+                        teamId: selectedTeamId,
+                        planetCode: planetCode,
+                        isOffline: networkMonitor.isOffline
+                    )
+                } else {
+                    TeamMembersDashboardView(
+                        context: TeamMembersContext(
+                            teamId: selectedTeamId,
+                            teamName: selectedTeamName,
+                            teamPlanetCode: nil,
+                            teamType: "local"
+                        ),
+                        serverHost: serverHost,
+                        sessionCookie: authSessionCookie,
+                        sessionPassword: sessionPassword,
+                        serverPlanetCode: planetCode,
+                        serverParentCode: parentCode,
+                        isOffline: networkMonitor.isOffline
+                    )
+                }
+            }
                 .opacity(selectedNavItem == .teams ? 1 : 0)
                 .disabled(selectedNavItem != .teams)
 

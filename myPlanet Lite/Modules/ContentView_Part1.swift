@@ -328,6 +328,8 @@ extension ContentView {
         }
     }
     func logout() {
+        let cookie = authSessionCookie
+        Task { await LoginActivitySession.close(sessionCookie: cookie) }
         activeSessionUsername = ""
         activeSessionPassword = ""
         authSessionCookie = ""

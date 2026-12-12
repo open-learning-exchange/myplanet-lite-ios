@@ -71,8 +71,22 @@ extension TeamsDashboardView {
                                         }
                                         .buttonStyle(.plain)
                                         Button {
+                                            let isNewSelection = selectedTeamId != team.id
                                             selectedTeamId = team.id
                                             selectedTeamName = team.name
+                                            if isNewSelection {
+                                                Task {
+                                                    await TeamActivityLogger.recordVisit(
+                                                        writer: PlanetDocumentWriter(
+                                                            baseURL: serverHost, username: authUsername,
+                                                            password: authPassword, sessionCookie: authSessionCookie
+                                                        ),
+                                                        teamId: team.id, teamName: team.name, teamType: team.teamType,
+                                                        teamPlanetCode: team.teamPlanetCode,
+                                                        planetCode: planetCode, parentCode: planetParentCode
+                                                    )
+                                                }
+                                            }
                                         } label: {
                                             Image(selectedTeamId == team.id ? "Icon_Team_Selected" : "Icon_Team_Marker")
                                                 .resizable()
@@ -262,7 +276,9 @@ extension TeamsDashboardView {
                             membership: membership,
                             description: team.description,
                             coverFileName: team.coverFileName,
-                            isPublic: team.isPublic
+                            isPublic: team.isPublic,
+                            teamType: team.teamType,
+                            teamPlanetCode: team.teamPlanetCode ?? team.planetCode
                         )
                     }
                 }

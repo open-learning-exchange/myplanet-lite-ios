@@ -13,4 +13,6 @@ struct TeamSummary: Identifiable {
     var description: String? = nil
     var coverFileName: String? = nil
     var isPublic = false
+    var teamType: String? = nil
+    var teamPlanetCode: String? = nil
 }

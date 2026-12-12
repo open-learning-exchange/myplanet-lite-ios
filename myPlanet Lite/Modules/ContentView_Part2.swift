@@ -10,14 +10,14 @@ extension ContentView {
         guard let url = URL(string: "\(baseHost)db/login_activities") else { return }
 
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        let oneHourLater = now + (60 * 60 * 1000)
         let deviceId = UIDevice.current.identifierForVendor?.uuidString ?? UUID().uuidString
 
         let payload = LoginActivityPayload(
             user: username,
             type: "login",
             loginTime: now,
-            logoutTime: oneHourLater,
+            // Written at logout, as myPlanet does (see LoginActivitySession).
+            logoutTime: 0,
             createdOn: planetCode,
             parentCode: planetParentCode,
             androidId: deviceId,
@@ -36,7 +36,11 @@ extension ContentView {
         request.httpBody = body
 
         do {
-            _ = try await URLSession.shared.data(for: request)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                  let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  let id = json["id"] as? String, !id.isEmpty else { return }
+            LoginActivitySession.remember(url.appendingPathComponent(id))
         } catch {
         }
     }

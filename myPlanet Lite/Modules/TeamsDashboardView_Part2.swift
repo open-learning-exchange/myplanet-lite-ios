@@ -5,10 +5,14 @@ import Network
 import Combine
 
 extension TeamsDashboardView {
+    /// The signed-in user's credentials; "remember me" may be off, so the stored ones can be empty.
+    var authUsername: String { username.isEmpty ? rememberedUsername : username }
+    var authPassword: String { sessionPassword.isEmpty ? rememberedPassword : sessionPassword }
+
     var manageClient: TeamsManageClient {
         TeamsManageClient(
-            baseURL: serverHost, username: rememberedUsername,
-            password: rememberedPassword, sessionCookie: authSessionCookie
+            baseURL: serverHost, username: authUsername,
+            password: authPassword, sessionCookie: authSessionCookie
         )
     }
 

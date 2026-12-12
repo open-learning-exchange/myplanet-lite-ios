@@ -10,6 +10,7 @@ struct TeamsDashboardView: View {
     let username: String
     let userPlanetCode: String
     let authSessionCookie: String
+    var sessionPassword = ""
     let onBack: () -> Void
     @AppStorage("remembered_username") var rememberedUsername = ""
     @AppStorage("remembered_password") var rememberedPassword = ""
