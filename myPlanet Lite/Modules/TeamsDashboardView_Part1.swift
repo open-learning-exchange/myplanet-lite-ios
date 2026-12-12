@@ -219,7 +219,7 @@ extension TeamsDashboardView {
         }
 
         let sortedSummaries = summaries.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        let sortedExploreTeams = exploreTeamsData.map { AvailableTeamSummary(id: $0.id, name: $0.name) }
+        let sortedExploreTeams = exploreTeamsData
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
 
         _ = await MainActor.run {
@@ -232,7 +232,7 @@ extension TeamsDashboardView {
         let payload = TeamsMembershipsQuery(
             selector: TeamsMembershipsQuery.Selector(
                 userId: "org.couchdb.user:\(username)",
-                teamType: "local",
+                teamType: nil,
                 docType: "membership",
                 status: TeamsMembershipsQuery.Selector.Status(
                     or: [
@@ -250,7 +250,7 @@ extension TeamsDashboardView {
             selector: TeamsDetailsQuery.Selector(
                 status: "active",
                 type: "team",
-                teamType: "local",
+                teamType: nil,
                 id: TeamsDetailsQuery.Selector.TeamIds(in: teamIds)
             )
         )
@@ -280,20 +280,25 @@ extension TeamsDashboardView {
                 id: TeamsExploreQuery.Selector.ExcludedIds(nin: excludedTeamIds),
                 status: "active",
                 type: "team",
-                teamType: "local"
+                teamType: nil
             ),
             limit: limit,
             skip: skip
         )
         let response: TeamsExploreResponse? = await performTeamsRequest(body: payload)
         let docs = response?.docs ?? []
-        return docs.map { AvailableTeamSummary(id: $0.id, name: $0.name) }
+        return docs.map {
+            AvailableTeamSummary(
+                id: $0.id, name: $0.name,
+                teamType: $0.teamType, teamPlanetCode: $0.teamPlanetCode ?? $0.planetCode
+            )
+        }
     }
     func fetchJoinRequests() async -> [TeamJoinRequest] {
         let payload = TeamsJoinRequestsQuery(
             selector: TeamsJoinRequestsQuery.Selector(
                 docType: "request",
-                teamType: "local",
+                teamType: nil,
                 userId: "org.couchdb.user:\(username)"
             )
         )
@@ -336,8 +341,8 @@ extension TeamsDashboardView {
         let payload = JoinTeamRequest(
             docType: "request",
             teamId: team.id,
-            teamType: "local",
-            teamPlanetCode: userPlanetCode,
+            teamType: team.teamType.flatMap { $0.isEmpty ? nil : $0 } ?? "local",
+            teamPlanetCode: team.teamPlanetCode.flatMap { $0.isEmpty ? nil : $0 } ?? userPlanetCode,
             userId: "org.couchdb.user:\(username)",
             userPlanetCode: userPlanetCode,
             isLeader: false

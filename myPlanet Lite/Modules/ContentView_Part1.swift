@@ -383,7 +383,7 @@ extension ContentView {
         let payload = TeamsMembershipsQuery(
             selector: TeamsMembershipsQuery.Selector(
                 userId: "org.couchdb.user:\(username)",
-                teamType: "local",
+                teamType: nil,
                 docType: "membership",
                 status: TeamsMembershipsQuery.Selector.Status(
                     or: [

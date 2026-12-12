@@ -185,4 +185,6 @@
 "voice_delete_in_progress" = "हटाने की प्रक्रिया पहले से चल रही है।";
 "courses_required_content_title" = "आवश्यक सामग्री";
 "courses_required_content_message" = "जारी रखने के लिए परीक्षा या सर्वेक्षण पूरा करें।";
+"courses_pass_exam_title" = "परीक्षा आवश्यक";
+"courses_pass_exam_to_continue" = "अगला चरण खोलने के लिए आपको परीक्षा पास करनी होगी।";
 "course_exam_incorrect" = "कुछ उत्तर गलत हैं। फिर से प्रयास करें।";

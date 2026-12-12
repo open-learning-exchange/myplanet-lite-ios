@@ -9,7 +9,7 @@ final class CoursesDashboardViewModel: ObservableObject {
     @Published var team: [CourseDocument] = []
     @Published var tags: [CourseTag] = []
     @Published var selectedTagId: String?
-    @Published var progress: [String: CourseProgressDocument] = [:]
+    @Published var progress: [String: Int] = [:]
     @Published var offline: [OfflineCourseManifest] = []
     @Published var isLoading = false
     @Published var isLoadingPage = false
@@ -48,11 +48,11 @@ final class CoursesDashboardViewModel: ObservableObject {
         guard !isOffline else { return }
         isLoading = true; errorKey = nil
         do {
-            await syncPendingProgress()
             let data = try await repository.initialData()
             shelfIds = data.shelf.courseIds
             mine = data.mine; available = data.all; team = data.team
             tags = data.tags; progress = data.progress
+            await syncPendingProgress(courses: offline.map(\.course) + data.mine + data.team)
             hasMore = data.all.count == 20
         } catch { errorKey = (error as? CoursesAPIError)?.errorDescription ?? "courses_error_server" }
         isLoading = false
@@ -109,45 +109,93 @@ final class CoursesDashboardViewModel: ObservableObject {
 
     func percentage(for course: CourseDocument) -> Int {
         guard !course.steps.isEmpty else { return 0 }
-        let step = progress[course.id]?.stepNum ?? pendingStep(courseId: course.id)
+        let step = completedStep(for: course)
         return min(max(Int((Double(step) / Double(course.steps.count)) * 100), 0), 100)
     }
 
     func completedStep(for course: CourseDocument) -> Int {
-        min(max(progress[course.id]?.stepNum ?? pendingStep(courseId: course.id), 0), course.steps.count)
+        let step = max(progress[course.id] ?? 0, pendingSteps(courseId: course.id).keys.max() ?? 0)
+        return min(max(step, 0), course.steps.count)
     }
 
-    func saveProgress(course: CourseDocument, step: Int) async {
+    /// Steps the user already passed in this course, from the device and the server.
+    func passedSteps(for course: CourseDocument) async -> Set<Int> {
+        let userId = repository.client.session.userId
+        var steps = CoursePassStore.passedSteps(userId: userId, courseId: course.id)
+        guard course.steps.contains(where: \.requiresPass), !isOffline else { return steps }
+        if let fetched = try? await repository.client.passedSteps(courseIds: [course.id])[course.id] {
+            CoursePassStore.add(userId: userId, courseId: course.id, steps: fetched)
+            steps.formUnion(fetched)
+        }
+        return steps
+    }
+
+    /// Saves the progress document of one step. `passed` is true when the step has no exam or
+    /// its exam was just passed. Offline, the step waits on the device until the next load.
+    func saveProgress(course: CourseDocument, step: Int, passed: Bool) async {
+        if passed && course.steps.indices.contains(step - 1) && course.steps[step - 1].requiresPass {
+            CoursePassStore.add(userId: repository.client.session.userId, courseId: course.id, steps: [step])
+        }
         if isOffline {
-            savePendingStep(courseId: course.id, step: step)
+            savePendingStep(courseId: course.id, step: step, passed: passed)
             return
         }
         do {
-            try await repository.saveProgress(course: course, step: step)
-            let values = try await repository.client.progress(courseIds: [course.id])
-            if let highest = values.max(by: { $0.stepNum < $1.stepNum }) { progress[course.id] = highest }
-        } catch { errorKey = "courses_progress_error" }
-    }
-
-    private func pendingStep(courseId: String) -> Int {
-        UserDefaults.standard.dictionary(forKey: "offline_course_pending_progress")?[courseId] as? Int ?? 0
-    }
-    private func savePendingStep(courseId: String, step: Int) {
-        var values = UserDefaults.standard.dictionary(forKey: "offline_course_pending_progress") ?? [:]
-        values[courseId] = max(values[courseId] as? Int ?? 0, step)
-        UserDefaults.standard.set(values, forKey: "offline_course_pending_progress")
-    }
-
-    private func syncPendingProgress() async {
-        var values = UserDefaults.standard.dictionary(forKey: "offline_course_pending_progress") ?? [:]
-        guard !values.isEmpty else { return }
-        for manifest in offline {
-            guard let step = values[manifest.id] as? Int, step > 0 else { continue }
-            do {
-                try await repository.saveProgress(course: manifest.course, step: step)
-                values.removeValue(forKey: manifest.id)
-            } catch { continue }
+            try await repository.saveStepProgress(courseId: course.id, step: step, passed: passed)
+            progress[course.id] = max(progress[course.id] ?? 0, step)
+        } catch {
+            savePendingStep(courseId: course.id, step: step, passed: passed)
+            errorKey = "courses_progress_error"
         }
-        UserDefaults.standard.set(values, forKey: "offline_course_pending_progress")
+    }
+
+    private static let pendingKey = "offline_course_pending_steps"
+    private static let legacyPendingKey = "offline_course_pending_progress"
+
+    private func pendingSteps(courseId: String) -> [Int: Bool] {
+        let all = UserDefaults.standard.dictionary(forKey: Self.pendingKey) as? [String: [String: Bool]] ?? [:]
+        var steps: [Int: Bool] = [:]
+        for (key, value) in all[courseId] ?? [:] { if let step = Int(key) { steps[step] = value } }
+        if let legacy = UserDefaults.standard.dictionary(forKey: Self.legacyPendingKey)?[courseId] as? Int, legacy > 0 {
+            steps[legacy] = steps[legacy] ?? false
+        }
+        return steps
+    }
+
+    private func savePendingStep(courseId: String, step: Int, passed: Bool) {
+        var all = UserDefaults.standard.dictionary(forKey: Self.pendingKey) as? [String: [String: Bool]] ?? [:]
+        var steps = all[courseId] ?? [:]
+        steps[String(step)] = passed || (steps[String(step)] ?? false)
+        all[courseId] = steps
+        UserDefaults.standard.set(all, forKey: Self.pendingKey)
+    }
+
+    private func removePendingStep(courseId: String, step: Int) {
+        var all = UserDefaults.standard.dictionary(forKey: Self.pendingKey) as? [String: [String: Bool]] ?? [:]
+        all[courseId]?.removeValue(forKey: String(step))
+        if all[courseId]?.isEmpty == true { all.removeValue(forKey: courseId) }
+        UserDefaults.standard.set(all, forKey: Self.pendingKey)
+        var legacy = UserDefaults.standard.dictionary(forKey: Self.legacyPendingKey) ?? [:]
+        if legacy[courseId] as? Int == step {
+            legacy.removeValue(forKey: courseId)
+            UserDefaults.standard.set(legacy, forKey: Self.legacyPendingKey)
+        }
+    }
+
+    private func syncPendingProgress(courses: [CourseDocument]) async {
+        let userId = repository.client.session.userId
+        var seen = Set<String>()
+        for course in courses where seen.insert(course.id).inserted {
+            let passedOnDevice = CoursePassStore.passedSteps(userId: userId, courseId: course.id)
+            for (step, passedPending) in pendingSteps(courseId: course.id).sorted(by: { $0.key < $1.key }) {
+                let passesOnOpen = course.steps.indices.contains(step - 1) ? course.steps[step - 1].passesOnOpen : true
+                let passed = passedPending || passesOnOpen || passedOnDevice.contains(step)
+                do {
+                    try await repository.saveStepProgress(courseId: course.id, step: step, passed: passed)
+                    removePendingStep(courseId: course.id, step: step)
+                    progress[course.id] = max(progress[course.id] ?? 0, step)
+                } catch { continue }
+            }
+        }
     }
 }

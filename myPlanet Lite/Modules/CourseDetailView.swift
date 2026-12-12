@@ -6,13 +6,16 @@ struct CourseDetailView: View {
     let offlineManifest: OfflineCourseManifest?
     let isOffline: Bool
     let initialStep: Int
-    let onProgress: (Int) async -> Void
+    let loadPassedSteps: () async -> Set<Int>
+    let onProgress: (Int, Bool) async -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var currentIndex = 0
     @State private var selectedResource: CourseResource?
     @State private var selectedSurvey: EmbeddedCourseSurvey?
     @State private var completedRequiredSteps = Set<Int>()
     @State private var showRequiredContentAlert = false
+    @State private var showPassExamAlert = false
+    @State private var passedSteps = Set<Int>()
 
     init(
         course: CourseDocument,
@@ -20,13 +23,15 @@ struct CourseDetailView: View {
         offlineManifest: OfflineCourseManifest?,
         isOffline: Bool,
         initialStep: Int = 0,
-        onProgress: @escaping (Int) async -> Void
+        loadPassedSteps: @escaping () async -> Set<Int> = { [] },
+        onProgress: @escaping (Int, Bool) async -> Void
     ) {
         self.course = course
         self.client = client
         self.offlineManifest = offlineManifest
         self.isOffline = isOffline
         self.initialStep = initialStep
+        self.loadPassedSteps = loadPassedSteps
         self.onProgress = onProgress
         _currentIndex = State(initialValue: min(max(initialStep, 0), max(course.steps.count - 1, 0)))
     }
@@ -79,14 +84,23 @@ struct CourseDetailView: View {
                         .font(.body.weight(.medium)).disabled(currentIndex == 0).buttonStyle(.plain)
                     Spacer()
                     Button(currentIndex == course.steps.count - 1 ? "courses_finish" : "survey_response_next") {
+                        if isPassPending {
+                            showPassExamAlert = true
+                            return
+                        }
                         guard !hasPendingRequiredContent else {
                             showRequiredContentAlert = true
                             return
                         }
-                        Task {
-                            let completedStep = currentIndex + 1
-                            await onProgress(completedStep)
-                            if currentIndex < course.steps.count - 1 { currentIndex += 1 } else { dismiss() }
+                        if currentIndex < course.steps.count - 1 {
+                            let target = currentIndex + 2
+                            currentIndex += 1
+                            Task { await onProgress(target, passesOnOpen(target)) }
+                        } else {
+                            Task {
+                                await onProgress(course.steps.count, passesOnOpen(course.steps.count))
+                                dismiss()
+                            }
                         }
                     }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(Color("button_primary"))
                 }.padding(.horizontal, 28).padding(.vertical, 18)
@@ -97,6 +111,17 @@ struct CourseDetailView: View {
         .presentationBackground(Color(uiColor: .systemBackground))
         .task {
             if !isOffline { try? await client.recordVisit(course: course) }
+        }
+        .task {
+            guard !course.steps.isEmpty else { return }
+            passedSteps = await loadPassedSteps()
+            currentIndex = CourseStepGating.reachableStepIndex(currentIndex, steps: course.steps, passedStepNumbers: passedSteps)
+            if currentIndex == 0 { await onProgress(1, passesOnOpen(1)) }
+        }
+        .alert("courses_pass_exam_title", isPresented: $showPassExamAlert) {
+            Button("ok", role: .cancel) {}
+        } message: {
+            Text("courses_pass_exam_to_continue")
         }
         .alert("courses_required_content_title", isPresented: $showRequiredContentAlert) {
             Button("ok", role: .cancel) {}
@@ -115,13 +140,25 @@ struct CourseDetailView: View {
             )
             .submissionCompletionAction {
                 completedRequiredSteps.insert(item.stepIndex)
+                // An exam only submits once its score reaches the passing percentage.
+                if item.isExam {
+                    let stepNumber = item.stepIndex + 1
+                    passedSteps.insert(stepNumber)
+                    Task { await onProgress(stepNumber, true) }
+                }
             }
         }
     }
 
     private var step: CourseStep { course.steps[currentIndex] }
+    private var isPassPending: Bool {
+        step.requiresPass && !passedSteps.contains(currentIndex + 1)
+    }
+    private func passesOnOpen(_ stepNumber: Int) -> Bool {
+        course.steps.indices.contains(stepNumber - 1) ? course.steps[stepNumber - 1].passesOnOpen : true
+    }
     private var hasPendingRequiredContent: Bool {
-        let hasExam = !(step.exam?.questions.isEmpty ?? true)
+        let hasExam = !(step.exam?.questions.isEmpty ?? true) && !step.requiresPass
         let hasSurvey = !(step.survey?.questions.isEmpty ?? true)
         return (hasExam || hasSurvey) && !completedRequiredSteps.contains(currentIndex)
     }

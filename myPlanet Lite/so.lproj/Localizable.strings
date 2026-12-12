@@ -185,4 +185,6 @@
 "voice_delete_in_progress" = "Tirtiriddu mar hore ayay socotaa.";
 "courses_required_content_title" = "Waxyaabaha loo baahan yahay";
 "courses_required_content_message" = "Dhammaystir imtixaanka ama sahanka si aad u sii waddo.";
+"courses_pass_exam_title" = "Imtixaan waa loo baahan yahay";
+"courses_pass_exam_to_continue" = "Waa inaad ka gudubtaa imtixaanka si aad u furto tallaabada xigta.";
 "course_exam_incorrect" = "Jawaabaha qaarkood waa khaldan yihiin. Mar kale isku day.";

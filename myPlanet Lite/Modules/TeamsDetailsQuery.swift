@@ -10,7 +10,7 @@ struct TeamsDetailsQuery: Encodable {
     struct Selector: Encodable {
         let status: String
         let type: String
-        let teamType: String
+        let teamType: String?
         let id: TeamIds
 
         struct TeamIds: Encodable {

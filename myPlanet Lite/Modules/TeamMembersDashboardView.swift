@@ -33,6 +33,9 @@ struct TeamMembersDashboardView: View {
         members.compactMap(\.membership.teamPlanetCode).first { !$0.isEmpty }
             ?? context.teamPlanetCode ?? serverPlanetCode
     }
+    private var currentTeamType: String {
+        members.compactMap(\.membership.teamType).first { !$0.isEmpty } ?? context.teamType
+    }
     private var filteredMembers: [TeamMemberItem] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return members }
@@ -97,7 +100,10 @@ struct TeamMembersDashboardView: View {
         .sheet(isPresented: $showInvite) {
             TeamMemberInviteView(
                 client: client,
-                context: context,
+                context: TeamMembersContext(
+                    teamId: context.teamId, teamName: context.teamName,
+                    teamPlanetCode: context.teamPlanetCode, teamType: currentTeamType
+                ),
                 teamPlanetCode: currentTeamPlanetCode,
                 serverPlanetCode: serverPlanetCode,
                 serverParentCode: serverParentCode,
@@ -210,7 +216,7 @@ struct TeamMembersDashboardView: View {
             let code = item.request.teamPlanetCode ?? currentTeamPlanetCode
             try await client.addMembership(
                 teamId: context.teamId, teamPlanetCode: code,
-                teamType: item.request.teamType ?? context.teamType,
+                teamType: item.request.teamType ?? currentTeamType,
                 userId: userId, userPlanetCode: item.request.userPlanetCode ?? serverPlanetCode
             )
             try await client.deleteRequest(item.request)

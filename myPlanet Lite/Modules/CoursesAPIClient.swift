@@ -27,15 +27,23 @@ struct CoursesAPIClient {
         return response.docs.first ?? CourseShelfDocument(id: session.userId, revision: nil, courseIds: [])
     }
 
-    func latestShelf() async throws -> CourseShelfDocument {
-        do { return try await json(path: "db/shelf/\(segment(session.userId))", method: "GET", body: nil) }
-        catch CoursesAPIError.notFound { return CourseShelfDocument(id: session.userId, revision: nil, courseIds: []) }
+    /// Reads the whole shelf document so fields other than `courseIds` (resourceIds, meetupIds,
+    /// myTeamIds, ...) are written back untouched.
+    func rawShelf() async throws -> [String: Any] {
+        do {
+            let data = try await request(path: "db/shelf/\(segment(session.userId))", method: "GET", body: nil)
+            guard let document = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                throw CoursesAPIError.invalidResponse
+            }
+            return document
+        } catch CoursesAPIError.notFound {
+            return ["_id": session.userId]
+        }
     }
 
-    func updateShelf(_ shelf: CourseShelfDocument) async throws -> CourseWriteResult {
-        var body: [String: Any] = ["_id": shelf.id, "courseIds": shelf.courseIds]
-        if let revision = shelf.revision { body["_rev"] = revision }
-        return try await json(path: "db/shelf/\(segment(shelf.id))", method: "PUT", body: body)
+    func putShelf(_ document: [String: Any]) async throws -> CourseWriteResult {
+        let id = document["_id"] as? String ?? session.userId
+        return try await json(path: "db/shelf/\(segment(id))", method: "PUT", body: document)
     }
 
     func courses(ids: [String]) async throws -> [CourseDocument] {
@@ -58,7 +66,7 @@ struct CoursesAPIClient {
     func teamCourseIDs(teamId: String) async throws -> [String] {
         guard !teamId.isEmpty else { return [] }
         let selector: [String: Any] = [
-            "status": "active", "type": "team", "teamType": "local", "_id": ["$in": [teamId]]
+            "status": "active", "type": "team", "_id": ["$in": [teamId]]
         ]
         let response: CourseFindResponse<CourseTeamDocument> = try await json(
             path: "db/teams/_find", method: "POST", body: ["selector": selector]
@@ -76,18 +84,36 @@ struct CoursesAPIClient {
         return response.docs
     }
 
-    func saveProgress(_ progress: CourseProgressDocument) async throws -> CourseBulkResult {
-        let data = try JSONEncoder().encode(progress)
-        guard let document = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+    func rawProgress(courseId: String) async throws -> [[String: Any]] {
+        let body: [String: Any] = [
+            "selector": ["userId": session.userId, "courseId": courseId], "limit": 1000
+        ]
+        let data = try await request(path: "db/courses_progress/_find", method: "POST", body: body)
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw CoursesAPIError.invalidResponse
         }
-        let results: [CourseBulkResult] = try await json(
-            path: "db/courses_progress/_bulk_docs", method: "POST", body: ["docs": [document]]
+        return root["docs"] as? [[String: Any]] ?? []
+    }
+
+    func passedSteps(courseIds: [String]) async throws -> [String: Set<Int>] {
+        guard !courseIds.isEmpty else { return [:] }
+        let selector: [String: Any] = ["userId": session.userId, "courseId": ["$in": courseIds], "passed": true]
+        let response: CourseFindResponse<CourseProgressDocument> = try await json(
+            path: "db/courses_progress/_find", method: "POST",
+            body: ["selector": selector, "limit": 50000]
         )
-        guard let result = results.first, result.ok == true, result.error == nil else {
-            throw CoursesAPIError.bulk(results.first?.reason ?? "Course progress failed")
+        return Dictionary(grouping: response.docs.filter(\.passed), by: \.courseId)
+            .mapValues { Set($0.map(\.stepNum)) }
+    }
+
+    func bulkProgress(_ documents: [[String: Any]]) async throws {
+        guard !documents.isEmpty else { return }
+        let results: [CourseBulkResult] = try await json(
+            path: "db/courses_progress/_bulk_docs", method: "POST", body: ["docs": documents]
+        )
+        if let failed = results.first(where: { $0.error != nil }) {
+            throw CoursesAPIError.bulk(failed.reason ?? failed.error ?? "Course progress failed")
         }
-        return result
     }
 
     func tags() async throws -> [CourseTag] {

@@ -301,4 +301,6 @@
 "profile_error_response" = "Respuesta inválida del servidor.";
 "courses_required_content_title" = "Contenido obligatorio";
 "courses_required_content_message" = "Completa el examen o la encuesta para continuar.";
+"courses_pass_exam_title" = "Examen obligatorio";
+"courses_pass_exam_to_continue" = "Debes aprobar el examen para desbloquear el siguiente paso.";
 "course_exam_incorrect" = "Algunas respuestas son incorrectas. Inténtalo de nuevo.";

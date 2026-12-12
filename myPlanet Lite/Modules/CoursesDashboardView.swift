@@ -90,7 +90,8 @@ struct CoursesDashboardView: View {
                 offlineManifest: model.offline.first { $0.id == course.course.id },
                 isOffline: isOffline,
                 initialStep: course.initialStep,
-                onProgress: { step in await model.saveProgress(course: course.course, step: step) }
+                loadPassedSteps: { await model.passedSteps(for: course.course) },
+                onProgress: { step, passed in await model.saveProgress(course: course.course, step: step, passed: passed) }
             )
         }
     }

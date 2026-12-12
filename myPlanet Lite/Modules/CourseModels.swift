@@ -55,8 +55,9 @@ struct CourseStep: Codable, Identifiable {
     let resources: [CourseResource]
     let survey: SurveyDocument?
     let exam: SurveyDocument?
+    let passingRequired: Bool
 
-    enum CodingKeys: String, CodingKey { case id = "_id", stepTitle, description, resources, survey, exam }
+    enum CodingKeys: String, CodingKey { case id = "_id", stepTitle, description, resources, survey, exam, passingRequired }
 
     init(from decoder: Decoder) throws {
         let box = try decoder.container(keyedBy: CodingKeys.self)
@@ -66,6 +67,42 @@ struct CourseStep: Codable, Identifiable {
         resources = (try? box.decodeIfPresent([CourseResource].self, forKey: .resources)) ?? []
         survey = try? box.decodeIfPresent(SurveyDocument.self, forKey: .survey)
         exam = try? box.decodeIfPresent(SurveyDocument.self, forKey: .exam)
+        passingRequired = (try? box.decodeIfPresent(Bool.self, forKey: .passingRequired)) ?? false
+    }
+
+    /// The step's exam must be passed before the next step opens.
+    var requiresPass: Bool { passingRequired && !(exam?.questions.isEmpty ?? true) }
+    /// Opening the step is enough to pass it: it has no exam to take.
+    var passesOnOpen: Bool { exam?.questions.isEmpty ?? true }
+}
+
+enum CourseStepGating {
+    /// Index of the first step whose required exam is not passed yet, or nil.
+    static func blockingStepIndex(steps: [CourseStep], passedStepNumbers: Set<Int>) -> Int? {
+        steps.indices.first { steps[$0].requiresPass && !passedStepNumbers.contains($0 + 1) }
+    }
+
+    static func reachableStepIndex(_ index: Int, steps: [CourseStep], passedStepNumbers: Set<Int>) -> Int {
+        guard let blocking = blockingStepIndex(steps: steps, passedStepNumbers: passedStepNumbers) else { return index }
+        return min(index, blocking)
+    }
+}
+
+/// Exam passes kept on the device, so gating works offline and before the server answers.
+enum CoursePassStore {
+    private static let key = "course_passed_steps"
+
+    static func passedSteps(userId: String, courseId: String) -> Set<Int> {
+        let all = UserDefaults.standard.dictionary(forKey: key) as? [String: [Int]] ?? [:]
+        return Set(all["\(userId)|\(courseId)"] ?? [])
+    }
+
+    static func add(userId: String, courseId: String, steps: Set<Int>) {
+        guard !steps.isEmpty else { return }
+        var all = UserDefaults.standard.dictionary(forKey: key) as? [String: [Int]] ?? [:]
+        let id = "\(userId)|\(courseId)"
+        all[id] = Array(Set(all[id] ?? []).union(steps.filter { $0 > 0 })).sorted()
+        UserDefaults.standard.set(all, forKey: key)
     }
 }
 
@@ -114,22 +151,41 @@ struct CourseShelfDocument: Codable {
     let revision: String?
     var courseIds: [String]
     enum CodingKeys: String, CodingKey { case id = "_id", revision = "_rev", courseIds }
+
+    init(id: String, revision: String?, courseIds: [String]) {
+        self.id = id
+        self.revision = revision
+        self.courseIds = courseIds
+    }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        id = try box.decode(String.self, forKey: .id)
+        revision = try? box.decodeIfPresent(String.self, forKey: .revision)
+        courseIds = (try? box.decodeIfPresent([String].self, forKey: .courseIds)) ?? []
+    }
 }
 
-struct CourseProgressDocument: Codable, Identifiable {
+/// One step of a user's course progress. Planet keeps one document per step.
+struct CourseProgressDocument: Decodable, Identifiable {
     let id: String?
     let revision: String?
     let userId: String
     let courseId: String
     let stepNum: Int
     let passed: Bool
-    let createdOn: String
-    let parentCode: String
-    let createdDate: Int64
-    let updatedDate: Int64
     enum CodingKeys: String, CodingKey {
         case id = "_id", revision = "_rev", userId, courseId, stepNum, passed
-        case createdOn, parentCode, createdDate, updatedDate
+    }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        id = try? box.decodeIfPresent(String.self, forKey: .id)
+        revision = try? box.decodeIfPresent(String.self, forKey: .revision)
+        userId = (try? box.decode(String.self, forKey: .userId)) ?? ""
+        courseId = (try? box.decode(String.self, forKey: .courseId)) ?? ""
+        stepNum = (try? box.decode(Int.self, forKey: .stepNum)) ?? 0
+        passed = (try? box.decode(Bool.self, forKey: .passed)) ?? false
     }
 }
 

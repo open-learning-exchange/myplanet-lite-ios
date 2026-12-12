@@ -301,4 +301,6 @@
 "profile_error_response" = "Invalid server response.";
 "courses_required_content_title" = "Required content";
 "courses_required_content_message" = "Complete the exam or survey to continue.";
+"courses_pass_exam_title" = "Exam required";
+"courses_pass_exam_to_continue" = "You must pass the exam to unlock the next step.";
 "course_exam_incorrect" = "Some answers are incorrect. Try again.";

@@ -185,4 +185,6 @@
 "voice_delete_in_progress" = "الحذف قيد التنفيذ بالفعل.";
 "courses_required_content_title" = "محتوى مطلوب";
 "courses_required_content_message" = "أكمل الاختبار أو الاستبيان للمتابعة.";
+"courses_pass_exam_title" = "اختبار مطلوب";
+"courses_pass_exam_to_continue" = "يجب أن تنجح في الاختبار لفتح الخطوة التالية.";
 "course_exam_incorrect" = "بعض الإجابات غير صحيحة. حاول مرة أخرى.";

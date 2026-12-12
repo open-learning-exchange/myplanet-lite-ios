@@ -9,7 +9,7 @@ struct TeamsMembershipsQuery: Encodable {
 
     struct Selector: Encodable {
         let userId: String
-        let teamType: String
+        let teamType: String?
         let docType: String
         let status: Status
 

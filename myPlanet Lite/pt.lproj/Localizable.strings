@@ -185,4 +185,6 @@
 "voice_delete_in_progress" = "A exclusão já está em andamento.";
 "courses_required_content_title" = "Conteúdo obrigatório";
 "courses_required_content_message" = "Conclua o exame ou a pesquisa para continuar.";
+"courses_pass_exam_title" = "Exame obrigatório";
+"courses_pass_exam_to_continue" = "Você precisa ser aprovado no teste para desbloquear a próxima etapa.";
 "course_exam_incorrect" = "Algumas respostas estão incorretas. Tente novamente.";

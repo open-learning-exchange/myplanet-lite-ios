@@ -13,7 +13,7 @@ struct TeamsExploreQuery: Encodable {
         let id: ExcludedIds
         let status: String
         let type: String
-        let teamType: String
+        let teamType: String?
 
         struct ExcludedIds: Encodable {
             let nin: [String]
