@@ -78,7 +78,7 @@ struct DashboardView: View {
                         Button {
                             selectedNavItem = item
                         } label: {
-                            Image(item.iconName)
+                            (item.usesSystemImage ? Image(systemName: item.iconName) : Image(item.iconName))
                                 .resizable()
                                 .renderingMode(.template)
                                 .scaledToFit()
@@ -348,6 +348,19 @@ struct DashboardView: View {
             )
                 .opacity(selectedNavItem == .courses ? 1 : 0)
                 .disabled(selectedNavItem != .courses)
+
+            ResourcesDashboardView(
+                serverHost: serverHost,
+                username: username,
+                password: sessionPassword,
+                sessionCookie: authSessionCookie,
+                planetCode: planetCode,
+                selectedTeamId: selectedTeamId,
+                selectedTeamName: selectedTeamName,
+                isOffline: networkMonitor.isOffline
+            )
+                .opacity(selectedNavItem == .resources ? 1 : 0)
+                .disabled(selectedNavItem != .resources)
         }
     }
 }
