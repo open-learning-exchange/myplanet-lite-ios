@@ -16,16 +16,27 @@ struct DashboardView: View {
     let onLogout: () -> Void
     @AppStorage("selected_team_id") private var selectedTeamId = ""
     @AppStorage("selected_team_name") private var selectedTeamName = ""
-    @AppStorage("voices_source") private var voicesSource: VoicesSource = .community
-    @State private var selectedNavItem: DashboardNavItem = .voices
+    @AppStorage("selected_team_type") private var selectedTeamType = ""
+    @AppStorage("selected_team_planet_code") private var selectedTeamPlanetCode = ""
+    @AppStorage("dashboard_mode") private var mode: DashboardMode = .learning
+    @AppStorage("selected_enterprise_id") private var selectedEnterpriseId = ""
+    @AppStorage("selected_enterprise_name") private var selectedEnterpriseName = ""
+    @AppStorage("selected_enterprise_type") private var selectedEnterpriseType = ""
+    @AppStorage("selected_enterprise_planet_code") private var selectedEnterprisePlanetCode = ""
+    @AppStorage("voice_page_size") private var voicePageSize = 20
+    @AppStorage("survey_translations_enabled") private var surveyTranslationsEnabled = true
+    @AppStorage("ai_consent_accepted") private var aiConsentAccepted = false
+    @State private var showVoiceBatchSize = false
+    @State private var showTranslationConsent = false
+    @State private var showCurrency = false
+    @State private var currencyVersion = 0
+    @State private var selectedNavItem: DashboardNavItem = .home
     @State private var showLeftMenu = false
     @State private var showRightMenu = false
     @State private var showPrivacyPolicy = false
-    @State private var showTeamsWindow = false
     @State private var showProfile = false
     @State private var showLanguagePicker = false
     @State private var showFeedback = false
-    @State private var showTeamCalendar = false
     @AppStorage("avatar_image_base64") private var currentAvatarBase64 = ""
     @AppStorage("profile_display_name") private var currentDisplayName = ""
     @AppStorage("app_language") private var appLanguage = "en"
@@ -60,11 +71,11 @@ struct DashboardView: View {
                             showRightMenu = true
                         }
                     } label: {
-                        Image("Icon_Settings")
+                        Image("ic_settings_24")
                             .resizable()
                             .renderingMode(.template)
                             .scaledToFit()
-                            .frame(width: 32, height: 32)
+                            .frame(width: 28, height: 28)
                             .foregroundColor(.black)
                     }
                 }
@@ -72,25 +83,27 @@ struct DashboardView: View {
                 .padding(.top, 16)
 
                 contentArea
+                    .id(mode)
 
-                Spacer()
+                Spacer(minLength: 0)
 
                 HStack {
-                    ForEach(DashboardNavItem.allCases) { item in
+                    ForEach(mode.navItems) { item in
                         Button {
                             selectedNavItem = item
                         } label: {
-                            (item.usesSystemImage ? Image(systemName: item.iconName) : Image(item.iconName))
+                            Image(item.iconName)
                                 .resizable()
                                 .renderingMode(.template)
                                 .scaledToFit()
                                 .frame(width: 24, height: 24)
-                                .foregroundColor(selectedNavItem == item ? .black : .gray)
+                                .foregroundColor(.black)
+                                .opacity(selectedNavItem == item ? 1 : 0.5)
                                 .frame(maxWidth: .infinity)
                         }
                     }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 16)
                 .padding(.bottom, 24)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -115,24 +128,13 @@ struct DashboardView: View {
         .sheet(isPresented: $showPrivacyPolicy) {
             PrivacyPolicyView()
         }
-        .sheet(isPresented: $showTeamsWindow) {
-            TeamsDashboardView(
-                serverHost: serverHost,
-                username: username,
-                userPlanetCode: planetCode,
-                authSessionCookie: authSessionCookie,
-                sessionPassword: sessionPassword
-            ) {
-                showTeamsWindow = false
-            }
-        }
         .sheet(isPresented: $showFeedback) {
             FeedbackView(
                 writer: PlanetDocumentWriter(
                     baseURL: serverHost, username: username,
                     password: sessionPassword, sessionCookie: authSessionCookie
                 ),
-                screen: selectedNavItem.rawValue,
+                screen: selectedNavItem.feedbackScreen,
                 planetCode: planetCode,
                 parentCode: parentCode
             )
@@ -145,6 +147,29 @@ struct DashboardView: View {
                 .environment(\.locale, Locale(identifier: appLanguage))
         }
         .environment(\.locale, Locale(identifier: appLanguage))
+        .onAppear {
+            if !mode.navItems.contains(selectedNavItem) { selectedNavItem = mode.navItems[0] }
+        }
+        .confirmationDialog(LocalizedStringKey("dashboard_settings_voice_batch_size_title"), isPresented: $showVoiceBatchSize, titleVisibility: .visible) {
+            ForEach([10, 20, 40], id: \.self) { size in
+                Button(String(format: String(localized: "dashboard_settings_voice_batch_size_option"), size) + (size == voicePageSize ? " ✓" : "")) {
+                    voicePageSize = size
+                }
+            }
+            Button(LocalizedStringKey("cancel"), role: .cancel) {}
+        }
+        .alert("ai_translation_title", isPresented: $showTranslationConsent) {
+            Button("accept") {
+                aiConsentAccepted = true
+                surveyTranslationsEnabled = true
+            }
+            Button("cancel", role: .cancel) {}
+        } message: {
+            Text("ai_translation_message")
+        }
+        .sheet(isPresented: $showCurrency, onDismiss: { currencyVersion += 1 }) {
+            CurrencySettingsView()
+        }
         .task {
             while !Task.isCancelled {
                 networkMonitor.refresh()
@@ -218,61 +243,39 @@ struct DashboardView: View {
             Divider()
                 .background(Color.gray.opacity(0.4))
 
-            VStack(spacing: 12) {
-                Spacer()
-                    .frame(height: 3)
+            VStack(spacing: 18) {
+                Button { switchMode(.learning) } label: {
+                    menuRow(icon: "ic_learning_24", title: "dashboard_profile_menu_learning", selected: mode == .learning)
+                }
                 Button {
                     showProfile = true
-                    showLeftMenu = false
+                    closeLeftMenu()
                 } label: {
-                    menuRow(icon: "Icon_Profile", title: "menu_profile")
+                    menuRow(icon: "ic_profile_24", title: "menu_profile")
                 }
-                Spacer()
-                    .frame(height: 5)
-                Button {
-                    showTeamsWindow = true
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        showLeftMenu = false
-                    }
-                } label: {
-                    menuRow(icon: "Icon_TeamsMenu", title: "menu_teams")
+                Button { switchMode(.teams) } label: {
+                    menuRow(icon: "ic_groups_24", title: "teams_title", selected: mode == .teams)
                 }
-                Spacer()
-                    .frame(height: 3)
-                Button {
-                    showPrivacyPolicy = true
-                } label: {
-                    menuRow(icon: "Icon_Privacy", title: "menu_privacy")
+                Button { switchMode(.enterprises) } label: {
+                    menuRow(icon: "ic_enterprises_24", title: "enterprises_title", selected: mode == .enterprises)
                 }
-                Spacer()
-                    .frame(height: 3)
                 Button {
                     showFeedback = true
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        showLeftMenu = false
-                    }
+                    closeLeftMenu()
                 } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "bubble.left.and.exclamationmark.bubble.right")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 20, height: 20)
-                            .foregroundColor(.black)
-                        Text(LocalizedStringKey("feedback_dialog_title"))
-                            .foregroundColor(.black)
-                            .font(.body)
-                        Spacer()
-                    }
+                    menuRow(icon: "ic_comment_24", title: "feedback_dialog_title")
                 }
-                Spacer()
-                    .frame(height: 3)
+                Button {
+                    showPrivacyPolicy = true
+                    closeLeftMenu()
+                } label: {
+                    menuRow(icon: "ic_privacy_policy_24", title: "menu_privacy")
+                }
                 Button {
                     onLogout()
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        showLeftMenu = false
-                    }
+                    closeLeftMenu()
                 } label: {
-                    menuRow(icon: "Icon_Logout", title: "logout")
+                    menuRow(icon: "ic_logout_24", title: "logout")
                 }
             }
             .padding(.horizontal, 16)
@@ -283,32 +286,71 @@ struct DashboardView: View {
         .padding(.horizontal, 16)
     }
 
-    private func menuRow(icon: String, title: String) -> some View {
+    private func menuRow(icon: String, title: String, selected: Bool = false) -> some View {
         HStack(spacing: 12) {
             Image(icon)
                 .resizable()
                 .renderingMode(.template)
                 .scaledToFit()
-                .frame(width: 20, height: 20)
-                .foregroundColor(.black)
+                .frame(width: 22, height: 22)
+                .foregroundColor(selected ? Color("button_primary") : .black)
             Text(LocalizedStringKey(title))
-                .foregroundColor(.black)
-                .font(.body)
+                .foregroundColor(selected ? Color("button_primary") : .black)
+                .font(selected ? .body.weight(.semibold) : .body)
             Spacer()
         }
+        .contentShape(Rectangle())
+    }
+
+    private func closeRightMenu() {
+        withAnimation(.easeInOut(duration: 0.2)) { showRightMenu = false }
+    }
+
+    private func closeLeftMenu() {
+        withAnimation(.easeInOut(duration: 0.2)) { showLeftMenu = false }
+    }
+
+    /// Opens another dashboard from the profile drawer, as Android's drawer does.
+    private func switchMode(_ newMode: DashboardMode) {
+        if mode != newMode {
+            mode = newMode
+            selectedNavItem = newMode.navItems[0]
+        }
+        closeLeftMenu()
     }
 
     private var rightMenuContent: some View {
         VStack(spacing: 16) {
             Spacer().frame(height: 25)
 
-            Button {
-                showLanguagePicker = true
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    showRightMenu = false
+            VStack(spacing: 18) {
+                Button {
+                    showLanguagePicker = true
+                    closeRightMenu()
+                } label: {
+                    menuRow(icon: "translate_24", title: "language_label")
                 }
-            } label: {
-                menuRow(icon: "IconLang", title: "language_label")
+                Button {
+                    showVoiceBatchSize = true
+                    closeRightMenu()
+                } label: {
+                    menuRow(icon: "ic_format_list_bulleted_24", title: "dashboard_settings_menu_voice_batch_size")
+                }
+                Toggle(isOn: Binding(
+                    get: { surveyTranslationsEnabled && aiConsentAccepted },
+                    set: { enabled in
+                        if enabled { showTranslationConsent = true } else { surveyTranslationsEnabled = false }
+                    }
+                )) {
+                    menuRow(icon: "ic_translation_refresh", title: "dashboard_settings_menu_survey_translation")
+                }
+                .tint(Color("button_primary"))
+                Button {
+                    showCurrency = true
+                    closeRightMenu()
+                } label: {
+                    menuRow(icon: "ic_enterprise_finance_24", title: "dashboard_settings_menu_currency")
+                }
             }
             .padding(.horizontal, 16)
 
@@ -317,106 +359,289 @@ struct DashboardView: View {
         .padding(.top, 40)
     }
 
-    private var contentArea: some View {
-        ZStack {
-            VStack(spacing: 0) {
-                Picker("Voices Source", selection: $voicesSource) {
-                    Text("voices_source_community").tag(VoicesSource.community)
-                    Text("voices_source_team").tag(VoicesSource.team)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 24)
-                .padding(.bottom, 8)
+    private var calendarClient: TeamCalendarClient {
+        TeamCalendarClient(
+            baseURL: serverHost, username: username,
+            password: sessionPassword, sessionCookie: authSessionCookie
+        )
+    }
 
+    private func coursesSession(teamId: String) -> CoursesSession {
+        CoursesSession(
+            baseURL: serverHost,
+            username: username,
+            password: sessionPassword,
+            sessionCookie: authSessionCookie,
+            parentCode: parentCode,
+            serverCode: planetCode,
+            teamId: teamId
+        )
+    }
+
+    /// Shows one section and keeps the others alive, so switching tabs keeps their state.
+    private func section(_ item: DashboardNavItem, @ViewBuilder content: () -> some View) -> some View {
+        content()
+            .opacity(selectedNavItem == item ? 1 : 0)
+            .disabled(selectedNavItem != item)
+    }
+
+    private func selectTeamHint() -> some View {
+        VStack(spacing: 12) {
+            Spacer()
+            Image("ic_groups_24")
+                .resizable()
+                .renderingMode(.template)
+                .scaledToFit()
+                .frame(width: 40, height: 40)
+                .foregroundColor(.gray)
+            Text(LocalizedStringKey("dashboard_teams_select_team_hint"))
+                .multilineTextAlignment(.center)
+                .foregroundColor(.gray)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 24)
+    }
+
+    @ViewBuilder
+    private var contentArea: some View {
+        switch mode {
+        case .learning: learningContent
+        case .teams: teamsContent
+        case .enterprises: enterprisesContent
+        }
+    }
+
+    /// Android's learning dashboard: community voices, community calendar, courses and resources.
+    private var learningContent: some View {
+        ZStack {
+            section(.home) {
                 VoicesDashboardView(
                     serverHost: serverHost,
                     username: username,
                     planetCode: planetCode,
                     parentCode: parentCode,
                     authSessionCookie: authSessionCookie,
-                    source: voicesSource,
-                    selectedTeamName: selectedTeamName
+                    source: .community,
+                    selectedTeamName: ""
                 )
             }
-            .opacity(selectedNavItem == .voices ? 1 : 0)
-            .disabled(selectedNavItem != .voices)
-
-            SurveysDashboardView(
-                serverHost: serverHost,
-                authSessionCookie: authSessionCookie,
-                selectedTeamId: selectedTeamId,
-                selectedTeamName: selectedTeamName,
-                isOffline: networkMonitor.isOffline
-            )
-                .opacity(selectedNavItem == .surveys ? 1 : 0)
-                .disabled(selectedNavItem != .surveys)
-
-            VStack(spacing: 0) {
-                Picker("Team Section", selection: $showTeamCalendar) {
-                    Text("teams_tab_members").tag(false)
-                    Text("teams_tab_calendar").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 24)
-                .padding(.bottom, 8)
-
-                if showTeamCalendar {
-                    TeamCalendarView(
-                        client: TeamCalendarClient(
-                            baseURL: serverHost, username: username,
-                            password: sessionPassword, sessionCookie: authSessionCookie
-                        ),
-                        teamId: selectedTeamId,
-                        planetCode: planetCode,
-                        isOffline: networkMonitor.isOffline
-                    )
-                } else {
-                    TeamMembersDashboardView(
-                        context: TeamMembersContext(
-                            teamId: selectedTeamId,
-                            teamName: selectedTeamName,
-                            teamPlanetCode: nil,
-                            teamType: "local"
-                        ),
-                        serverHost: serverHost,
-                        sessionCookie: authSessionCookie,
-                        sessionPassword: sessionPassword,
-                        serverPlanetCode: planetCode,
-                        serverParentCode: parentCode,
-                        isOffline: networkMonitor.isOffline
-                    )
-                }
+            section(.calendar) {
+                TeamCalendarView(
+                    client: calendarClient,
+                    teamId: planetCode.isEmpty || parentCode.isEmpty ? "" : "\(planetCode)@\(parentCode)",
+                    planetCode: planetCode,
+                    isOffline: networkMonitor.isOffline
+                )
             }
-                .opacity(selectedNavItem == .teams ? 1 : 0)
-                .disabled(selectedNavItem != .teams)
-
-            CoursesDashboardView(
-                session: CoursesSession(
-                    baseURL: serverHost,
+            section(.courses) {
+                CoursesDashboardView(
+                    session: coursesSession(teamId: selectedTeamId),
+                    isOffline: networkMonitor.isOffline,
+                    tabs: [.mine, .all]
+                )
+            }
+            section(.resources) {
+                ResourcesDashboardView(
+                    serverHost: serverHost,
                     username: username,
                     password: sessionPassword,
                     sessionCookie: authSessionCookie,
-                    parentCode: parentCode,
-                    serverCode: planetCode,
-                    teamId: selectedTeamId
-                ),
-                isOffline: networkMonitor.isOffline
-            )
-                .opacity(selectedNavItem == .courses ? 1 : 0)
-                .disabled(selectedNavItem != .courses)
+                    planetCode: planetCode,
+                    selectedTeamId: selectedTeamId,
+                    selectedTeamName: selectedTeamName,
+                    isOffline: networkMonitor.isOffline,
+                    fixedSource: .community
+                )
+            }
+        }
+    }
 
-            ResourcesDashboardView(
-                serverHost: serverHost,
-                username: username,
-                password: sessionPassword,
-                sessionCookie: authSessionCookie,
-                planetCode: planetCode,
-                selectedTeamId: selectedTeamId,
-                selectedTeamName: selectedTeamName,
-                isOffline: networkMonitor.isOffline
-            )
-                .opacity(selectedNavItem == .resources ? 1 : 0)
-                .disabled(selectedNavItem != .resources)
+    private var enterprisesClient: EnterprisesClient {
+        EnterprisesClient(
+            baseURL: serverHost, username: username, password: sessionPassword,
+            sessionCookie: authSessionCookie, userPlanetCode: planetCode
+        )
+    }
+
+    private var manageClient: TeamsManageClient {
+        TeamsManageClient(baseURL: serverHost, username: username, password: sessionPassword, sessionCookie: authSessionCookie)
+    }
+
+    private func selectEnterpriseHint(_ key: String) -> some View {
+        VStack(spacing: 12) {
+            Spacer()
+            Image("ic_enterprises_24")
+                .resizable()
+                .renderingMode(.template)
+                .scaledToFit()
+                .frame(width: 40, height: 40)
+                .foregroundColor(.gray)
+            Text(LocalizedStringKey(key))
+                .multilineTextAlignment(.center)
+                .foregroundColor(.gray)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 24)
+    }
+
+    /// Android's enterprises dashboard: the enterprises, then the selected enterprise's voices,
+    /// members, tasks and finance.
+    private var enterprisesContent: some View {
+        ZStack {
+            section(.enterprises) {
+                EnterprisesListView(
+                    client: enterprisesClient,
+                    manage: manageClient,
+                    planetCode: planetCode,
+                    parentCode: parentCode,
+                    isOffline: networkMonitor.isOffline
+                )
+            }
+            if selectedEnterpriseId.isEmpty {
+                section(.home) { selectEnterpriseHint("dashboard_enterprises_select_hint") }
+                section(.members) { selectEnterpriseHint("dashboard_enterprise_members_select_hint") }
+                section(.tasks) { selectEnterpriseHint("dashboard_enterprise_tasks_select_hint") }
+                section(.finance) { selectEnterpriseHint("dashboard_enterprise_finance_select_enterprise") }
+            } else {
+                Group {
+                    section(.home) {
+                        VoicesDashboardView(
+                            serverHost: serverHost,
+                            username: username,
+                            planetCode: planetCode,
+                            parentCode: parentCode,
+                            authSessionCookie: authSessionCookie,
+                            source: .enterprise,
+                            selectedTeamName: selectedEnterpriseName,
+                            enterpriseId: selectedEnterpriseId
+                        )
+                    }
+                    section(.members) {
+                        TeamMembersDashboardView(
+                            context: TeamMembersContext(
+                                teamId: selectedEnterpriseId,
+                                teamName: selectedEnterpriseName,
+                                teamPlanetCode: selectedEnterprisePlanetCode.isEmpty ? nil : selectedEnterprisePlanetCode,
+                                teamType: selectedEnterpriseType.isEmpty ? "sync" : selectedEnterpriseType
+                            ),
+                            serverHost: serverHost,
+                            sessionCookie: authSessionCookie,
+                            sessionPassword: sessionPassword,
+                            serverPlanetCode: planetCode,
+                            serverParentCode: parentCode,
+                            isOffline: networkMonitor.isOffline
+                        )
+                    }
+                    section(.tasks) {
+                        EnterpriseTasksView(
+                            client: enterprisesClient,
+                            enterpriseId: selectedEnterpriseId,
+                            isOffline: networkMonitor.isOffline
+                        )
+                    }
+                    section(.finance) {
+                        EnterpriseFinanceView(
+                            client: enterprisesClient,
+                            enterpriseId: selectedEnterpriseId,
+                            isOffline: networkMonitor.isOffline,
+                            currencyVersion: currencyVersion
+                        )
+                    }
+                }
+                .id(selectedEnterpriseId)
+            }
+        }
+    }
+
+    /// Android's teams dashboard: my teams, then the selected team's voices, calendar, surveys,
+    /// members, courses and resources.
+    private var teamsContent: some View {
+        ZStack {
+            section(.myTeams) {
+                TeamsDashboardView(
+                    serverHost: serverHost,
+                    username: username,
+                    userPlanetCode: planetCode,
+                    authSessionCookie: authSessionCookie,
+                    sessionPassword: sessionPassword,
+                    embedded: true
+                ) {}
+            }
+            if selectedTeamId.isEmpty {
+                ForEach(DashboardMode.teams.navItems.filter { $0 != .myTeams }) { item in
+                    section(item) { selectTeamHint() }
+                }
+            } else {
+                Group {
+                    section(.home) {
+                        VoicesDashboardView(
+                            serverHost: serverHost,
+                            username: username,
+                            planetCode: planetCode,
+                            parentCode: parentCode,
+                            authSessionCookie: authSessionCookie,
+                            source: .team,
+                            selectedTeamName: selectedTeamName
+                        )
+                    }
+                    section(.calendar) {
+                        TeamCalendarView(
+                            client: calendarClient,
+                            teamId: selectedTeamId,
+                            planetCode: planetCode,
+                            isOffline: networkMonitor.isOffline
+                        )
+                    }
+                    section(.surveys) {
+                        SurveysDashboardView(
+                            serverHost: serverHost,
+                            authSessionCookie: authSessionCookie,
+                            selectedTeamId: selectedTeamId,
+                            selectedTeamName: selectedTeamName,
+                            isOffline: networkMonitor.isOffline
+                        )
+                    }
+                    section(.members) {
+                        TeamMembersDashboardView(
+                            context: TeamMembersContext(
+                                teamId: selectedTeamId,
+                                teamName: selectedTeamName,
+                                teamPlanetCode: selectedTeamPlanetCode.isEmpty ? nil : selectedTeamPlanetCode,
+                                teamType: selectedTeamType.isEmpty ? "local" : selectedTeamType
+                            ),
+                            serverHost: serverHost,
+                            sessionCookie: authSessionCookie,
+                            sessionPassword: sessionPassword,
+                            serverPlanetCode: planetCode,
+                            serverParentCode: parentCode,
+                            isOffline: networkMonitor.isOffline
+                        )
+                    }
+                    section(.courses) {
+                        CoursesDashboardView(
+                            session: coursesSession(teamId: selectedTeamId),
+                            isOffline: networkMonitor.isOffline,
+                            tabs: [.mine, .team]
+                        )
+                    }
+                    section(.resources) {
+                        ResourcesDashboardView(
+                            serverHost: serverHost,
+                            username: username,
+                            password: sessionPassword,
+                            sessionCookie: authSessionCookie,
+                            planetCode: planetCode,
+                            selectedTeamId: selectedTeamId,
+                            selectedTeamName: selectedTeamName,
+                            isOffline: networkMonitor.isOffline,
+                            fixedSource: .team
+                        )
+                    }
+                }
+                .id(selectedTeamId)
+            }
         }
     }
 }

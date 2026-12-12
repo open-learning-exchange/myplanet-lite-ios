@@ -9,6 +9,8 @@ struct TeamEditTarget: Identifiable {
     let description: String
     let isPublic: Bool
     let coverFileName: String?
+    var services = ""
+    var rules = ""
 }
 
 /// Creates a team (target nil) or edits one: name, description, public flag and cover image.
@@ -17,10 +19,14 @@ struct TeamEditorView: View {
     let client: TeamsManageClient
     let planetCode: String
     let parentCode: String
+    /// Android's enterprise form: mission instead of description, plus services and rules.
+    var enterprise = false
     let onSaved: (_ teamId: String, _ name: String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var description = ""
+    @State private var services = ""
+    @State private var rules = ""
     @State private var isPublic = false
     @State private var photoItem: PhotosPickerItem?
     @State private var cover: TeamCoverImage?
@@ -33,8 +39,14 @@ struct TeamEditorView: View {
             Form {
                 Section {
                     TextField(LocalizedStringKey("teams_name_label"), text: $name)
-                    TextField(LocalizedStringKey("teams_description_label"), text: $description, axis: .vertical)
+                    TextField(LocalizedStringKey(enterprise ? "create_enterprise_mission_label" : "teams_description_label"), text: $description, axis: .vertical)
                         .lineLimit(3...8)
+                    if enterprise {
+                        TextField(LocalizedStringKey("create_enterprise_services_label"), text: $services, axis: .vertical)
+                            .lineLimit(2...6)
+                        TextField(LocalizedStringKey("create_enterprise_rules_label"), text: $rules, axis: .vertical)
+                            .lineLimit(2...6)
+                    }
                     Toggle(LocalizedStringKey("teams_public_label"), isOn: $isPublic)
                 }
                 Section {
@@ -49,7 +61,9 @@ struct TeamEditorView: View {
                     Section { Text(LocalizedStringKey(errorKey)).foregroundColor(.red) }
                 }
             }
-            .navigationTitle(LocalizedStringKey(target == nil ? "teams_create_title" : "teams_edit_title"))
+            .navigationTitle(LocalizedStringKey(enterprise
+                ? (target == nil ? "create_enterprise_title" : "edit_enterprise_title")
+                : (target == nil ? "teams_create_title" : "teams_edit_title")))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -73,6 +87,8 @@ struct TeamEditorView: View {
             name = target.name
             description = target.description
             isPublic = target.isPublic
+            services = target.services
+            rules = target.rules
         }
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
@@ -122,21 +138,27 @@ struct TeamEditorView: View {
         defer { isSaving = false }
         do {
             if let target {
-                try await client.updateTeam(id: target.id, name: name, description: description, isPublic: isPublic, cover: cover)
+                try await client.updateTeam(
+                    id: target.id, name: name, description: description, isPublic: isPublic, cover: cover,
+                    services: enterprise ? services : nil, rules: enterprise ? rules : nil
+                )
                 if cover != nil { TeamCoverCache.shared.remove(teamId: target.id) }
                 onSaved(target.id, name.trimmingCharacters(in: .whitespacesAndNewlines))
             } else {
                 let id = try await client.createTeam(
                     name: name, description: description, isPublic: isPublic,
-                    planetCode: planetCode, parentCode: parentCode, cover: cover
+                    planetCode: planetCode, parentCode: parentCode, cover: cover,
+                    type: enterprise ? "enterprise" : "team", teamType: enterprise ? "sync" : "local",
+                    services: enterprise ? services : "", rules: enterprise ? rules : ""
                 )
                 onSaved(id, name.trimmingCharacters(in: .whitespacesAndNewlines))
             }
             dismiss()
         } catch let error as TeamsManageError {
             switch error {
+            case .duplicateName where enterprise: errorKey = "create_enterprise_duplicate_name"
             case .duplicateName, .missingName: errorKey = error.errorDescription
-            default: errorKey = target == nil ? "teams_create_error" : "teams_error_generic"
+            default: errorKey = target == nil ? (enterprise ? "create_enterprise_error" : "teams_create_error") : "teams_error_generic"
             }
         } catch {
             errorKey = target == nil ? "teams_create_error" : "teams_error_generic"

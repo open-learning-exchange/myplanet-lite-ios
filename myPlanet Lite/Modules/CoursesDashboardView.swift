@@ -3,6 +3,8 @@ import SwiftUI
 struct CoursesDashboardView: View {
     let session: CoursesSession
     let isOffline: Bool
+    /// Android's learning dashboard shows Mine and All; the teams dashboard shows Mine and Team.
+    let tabs: [CourseDashboardTab]
     @StateObject private var model: CoursesDashboardViewModel
     @State private var selectedCourse: CourseLaunchSelection?
     @State private var overviewCourse: CourseDocument?
@@ -10,8 +12,8 @@ struct CoursesDashboardView: View {
     @State private var showFilters = false
     @State private var searchText = ""
 
-    init(session: CoursesSession, isOffline: Bool) {
-        self.session = session; self.isOffline = isOffline
+    init(session: CoursesSession, isOffline: Bool, tabs: [CourseDashboardTab] = [.mine, .all]) {
+        self.session = session; self.isOffline = isOffline; self.tabs = tabs
         _model = StateObject(wrappedValue: CoursesDashboardViewModel(session: session, isOffline: isOffline))
     }
 
@@ -98,7 +100,7 @@ struct CoursesDashboardView: View {
 
     private var tabBar: some View {
         HStack(spacing: 0) {
-            ForEach(CourseDashboardTab.allCases) { tab in
+            ForEach(tabs) { tab in
                 Button { withAnimation(.easeInOut(duration: 0.2)) { model.selectedTab = tab } } label: {
                     VStack(spacing: 10) {
                         Text(LocalizedStringKey(tab.titleKey))
@@ -116,7 +118,7 @@ struct CoursesDashboardView: View {
             TextField("courses_search", text: $searchText)
                 .textInputAutocapitalization(.never)
             Button { showFilters = true } label: {
-                Image("ic_filter").resizable().renderingMode(.template)
+                Image("ic_filter_24").resizable().renderingMode(.template)
                     .frame(width: 24, height: 24).foregroundColor(Color("button_primary"))
                     .frame(width: 40, height: 40)
             }.disabled(isOffline || model.tags.isEmpty)
@@ -200,11 +202,11 @@ struct CoursesDashboardView: View {
                 Button("courses_filter_all") { model.selectTag(nil); showFilters = false }
                 ForEach(model.tags) { tag in
                     Button { model.selectTag(tag.id); showFilters = false } label: {
-                        HStack { Text(tag.name); Spacer(); if model.selectedTagId == tag.id { Image("ic_course_check").resizable().frame(width: 22, height: 22) } }
+                        HStack { Text(tag.name); Spacer(); if model.selectedTagId == tag.id { Image("ic_course_check_24").resizable().frame(width: 22, height: 22) } }
                     }
                 }
             }.navigationTitle("courses_filter_title")
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button { showFilters = false } label: { Image("ic_close").resizable().frame(width: 22, height: 22) } } }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button { showFilters = false } label: { Image("ic_close_24").resizable().frame(width: 22, height: 22) } } }
         }
     }
 

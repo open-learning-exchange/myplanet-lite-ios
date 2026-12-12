@@ -13,6 +13,8 @@ struct VoicesDashboardView: View {
     let authSessionCookie: String
     let source: VoicesSource
     let selectedTeamName: String
+    /// The enterprise whose voices are shown when `source` is `.enterprise`.
+    var enterpriseId = ""
     @State var voices: [VoicePost] = []
     @State var isLoading = false
     @State var canLoadMore = true

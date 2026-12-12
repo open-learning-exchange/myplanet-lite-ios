@@ -253,9 +253,24 @@ extension AddVoiceView {
         let username = profileUsername.isEmpty ? "unknown" : profileUsername
         let userDocument = try await fetchUserDocument(username: username)
 
-        let viewIn: [[String: Any]] = isCommunitySource
-            ? [["section": "community", "_id": "\(planetCode)@\(planetParentCode)"]]
-            : [["section": "teams", "mode": "team", "name": selectedTeamName]]
+        let isEnterprise = voicesSourceRawValue == VoicesSource.enterprise.rawValue
+        let viewIn: [[String: Any]]
+        if isCommunitySource {
+            viewIn = [["section": "community", "_id": "\(planetCode)@\(planetParentCode)"]]
+        } else if isEnterprise {
+            viewIn = [["section": "teams", "_id": selectedEnterpriseId, "public": false,
+                       "name": selectedEnterpriseName, "mode": "enterprise"]]
+        } else {
+            var entry: [String: Any] = ["section": "teams", "mode": "team", "name": selectedTeamName]
+            if !selectedTeamId.isEmpty {
+                entry["_id"] = selectedTeamId
+                entry["public"] = false
+            }
+            viewIn = [entry]
+        }
+        // Android posts enterprise voices with the enterprise's type and planet.
+        let messageType = isEnterprise ? (selectedEnterpriseType.isEmpty ? "sync" : selectedEnterpriseType) : "sync"
+        let messagePlanetCode = isEnterprise && !selectedEnterprisePlanetCode.isEmpty ? selectedEnterprisePlanetCode : planetCode
 
         let payload: [String: Any] = [
             "chat": false,
@@ -266,8 +281,8 @@ extension AddVoiceView {
             "docType": "message",
             "viewIn": viewIn,
             "avatar": "",
-            "messageType": "sync",
-            "messagePlanetCode": planetCode,
+            "messageType": messageType,
+            "messagePlanetCode": messagePlanetCode,
             "replyTo": NSNull(),
             "parentCode": planetParentCode,
             "images": uploadedImages.map { ["resourceId": $0.resourceId, "filename": $0.filename, "markdown": $0.markdown] },

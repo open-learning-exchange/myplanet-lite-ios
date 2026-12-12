@@ -39,7 +39,7 @@ struct CourseDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button { dismiss() } label: { Image("ic_close").resizable().renderingMode(.template).frame(width: 24, height: 24) }
+                Button { dismiss() } label: { Image("ic_close_24").resizable().renderingMode(.template).frame(width: 24, height: 24) }
                 Spacer()
             }
             .padding(.horizontal, 22).padding(.top, 12)
@@ -60,7 +60,7 @@ struct CourseDetailView: View {
                         }
                         ForEach(step.resources) { resource in resourceRow(resource) }
                         if let survey = step.survey {
-                            embeddedButton(title: "courses_step_survey", icon: "ic_course_step_survey") {
+                            embeddedButton(title: "courses_step_survey", icon: "ic_course_step_survey_24") {
                                 selectedSurvey = EmbeddedCourseSurvey(
                                     document: preparedSurvey(survey, isExam: false),
                                     isExam: false,
@@ -69,7 +69,7 @@ struct CourseDetailView: View {
                             }
                         }
                         if let exam = step.exam {
-                            embeddedButton(title: "courses_step_exam", icon: "ic_course_step_exam") {
+                            embeddedButton(title: "courses_step_exam", icon: "ic_course_step_exam_24") {
                                 selectedSurvey = EmbeddedCourseSurvey(
                                     document: preparedSurvey(exam, isExam: true),
                                     isExam: true,
@@ -172,7 +172,7 @@ struct CourseDetailView: View {
                     Text(LocalizedStringKey("courses_resource_\(resource.normalizedType)"))
                         .font(.caption).foregroundColor(.secondary)
                 }
-                Spacer(); Image("ic_course_play").resizable().renderingMode(.template).frame(width: 24, height: 24)
+                Spacer(); Image("ic_course_play_24").resizable().renderingMode(.template).frame(width: 24, height: 24)
             }.padding(12).background(Color.gray.opacity(0.08)).clipShape(RoundedRectangle(cornerRadius: 10))
         }.buttonStyle(.plain)
     }
@@ -186,11 +186,11 @@ struct CourseDetailView: View {
 
     private func resourceIcon(_ type: String) -> String {
         switch type {
-        case "video": return "ic_course_step_video"
-        case "audio": return "ic_course_step_audio"
-        case "image": return "ic_course_step_image"
-        case "pdf": return "ic_course_step_pdf"
-        default: return "ic_course_step_pdf"
+        case "video": return "ic_course_step_video_24"
+        case "audio": return "ic_course_step_audio_24"
+        case "image": return "ic_course_step_image_24"
+        case "pdf": return "ic_course_step_pdf_24"
+        default: return "ic_course_step_pdf_24"
         }
     }
 

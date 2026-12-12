@@ -225,29 +225,29 @@ extension AddVoiceView {
 
                     // Options Bar
                     HStack(spacing: 15) {
-                        formatButton(icon: "Icon_Format_Bold") {
+                        formatButton(icon: "ic_format_bold_24") {
                             applyFormatting(prefix: "**", suffix: "**")
                         }
-                        formatButton(icon: "Icon_Format_Italic") {
+                        formatButton(icon: "ic_format_italic_24") {
                             applyFormatting(prefix: "_", suffix: "_")
                         }
-                        formatButton(icon: "Icon_Format_Header") {
+                        formatButton(icon: "ic_format_heading_24") {
                             applyHeaderFormatting()
                         }
-                        formatButton(icon: "Icon_Format_List_Bulleted") {
+                        formatButton(icon: "ic_format_list_bulleted_24") {
                             applyBulletedListFormatting()
                         }
-                        formatButton(icon: "Icon_Format_List_Numbered") {
+                        formatButton(icon: "ic_format_list_numbered_24") {
                             applyNumberedListFormatting()
                         }
-                        formatButton(icon: "Icon_Format_Quote") {
+                        formatButton(icon: "ic_format_quote_24") {
                             applyQuoteFormatting()
                         }
-                        formatButton(icon: "Icon_Format_Link") {
+                        formatButton(icon: "ic_insert_link_24") {
                             presentLinkSheet()
                         }
                         PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 10, matching: .images) {
-                            Image("Icon_Format_Image")
+                            Image("ic_insert_photo_24")
                                 .resizable()
                                 .renderingMode(.template)
                                 .scaledToFit()
@@ -313,7 +313,7 @@ extension AddVoiceView {
                                                 Button {
                                                     previewingPostImage = item
                                                 } label: {
-                                                    Image("Icon_Image_View")
+                                                    Image("icon_image_view")
                                                         .resizable()
                                                         .renderingMode(.template)
                                                         .scaledToFit()

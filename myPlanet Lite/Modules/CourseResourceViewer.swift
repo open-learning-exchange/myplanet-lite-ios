@@ -18,7 +18,7 @@ struct CourseResourceViewer: View {
                 else { ProgressView() }
             }
             .navigationTitle(resource.filename ?? "")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { Image("ic_close").resizable().frame(width: 22, height: 22) } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { Image("ic_close_24").resizable().frame(width: 22, height: 22) } } }
             .task { await prepare() }
         }
     }

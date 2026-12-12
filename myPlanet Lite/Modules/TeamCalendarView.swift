@@ -1,4 +1,7 @@
 import SwiftUI
+import EventKit
+import UIKit
+import Combine
 
 /// The selected team's calendar: pick a day to see its events, create events and open one to
 /// edit or delete it.
@@ -13,6 +16,12 @@ struct TeamCalendarView: View {
     @State private var errorKey: String?
     @State private var showCreate = false
     @State private var selectedEvent: TeamMeetup?
+    @State private var showDevicePicker = false
+    @State private var showPermissionAlert = false
+    @State private var deviceEvents: [EKEvent] = []
+    @ObservedObject private var device = DeviceCalendarStore.shared
+
+    private var linkedCalendars: Set<String> { device.selected(scope: teamId) }
 
     private var dayEvents: [TeamMeetup] {
         events.filter { $0.occurs(on: selectedDay) }
@@ -37,13 +46,17 @@ struct TeamCalendarView: View {
                                 .disabled(isOffline)
                                 .accessibilityLabel(Text(LocalizedStringKey("calendar_create_event")))
                         }
+                        deviceCalendarBar
                         if let errorKey {
                             Text(LocalizedStringKey(errorKey)).foregroundColor(.secondary)
-                        } else if dayEvents.isEmpty && !isLoading {
+                        } else if dayEvents.isEmpty && deviceEvents.isEmpty && !isLoading {
                             Text(LocalizedStringKey("calendar_no_events")).foregroundColor(.secondary)
                         }
                         ForEach(dayEvents) { event in
                             Button { selectedEvent = event } label: { eventRow(event) }.buttonStyle(.plain)
+                        }
+                        ForEach(deviceEvents, id: \.eventIdentifier) { event in
+                            deviceEventRow(event)
                         }
                     }
                     .padding(.horizontal, 24)
@@ -52,16 +65,77 @@ struct TeamCalendarView: View {
             }
         }
         .task(id: "\(teamId)|\(isOffline)") { await load() }
+        .task(id: "\(teamId)|\(selectedDay.timeIntervalSince1970)|\(linkedCalendars.sorted().joined())") { loadDeviceEvents() }
         .sheet(isPresented: $showCreate) {
-            TeamEventEditorView(client: client, teamId: teamId, planetCode: planetCode, meetup: nil, initialDay: selectedDay) {
+            TeamEventEditorView(client: client, teamId: teamId, planetCode: planetCode, meetup: nil, initialDay: selectedDay, existingEvents: events) {
                 Task { await load() }
             }
         }
         .sheet(item: $selectedEvent) { event in
-            TeamEventDetailView(client: client, teamId: teamId, planetCode: planetCode, meetup: event) {
+            TeamEventDetailView(client: client, teamId: teamId, planetCode: planetCode, meetup: event, occurrenceDay: selectedDay) {
                 Task { await load() }
             }
         }
+        .sheet(isPresented: $showDevicePicker, onDismiss: loadDeviceEvents) {
+            DeviceCalendarPicker(scope: teamId)
+        }
+        .alert(LocalizedStringKey("calendar_ios_choose"), isPresented: $showPermissionAlert) {
+            Button(LocalizedStringKey("cancel"), role: .cancel) {}
+            Button(LocalizedStringKey("calendar_google_settings")) {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+        } message: {
+            Text(LocalizedStringKey("calendar_ios_permission"))
+        }
+    }
+
+    /// Android's "Link Google Calendar" row, here for the calendars on this iPhone (read only).
+    private var deviceCalendarBar: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                Task {
+                    if await device.requestAccess() { showDevicePicker = true } else { showPermissionAlert = true }
+                }
+            } label: {
+                Label {
+                    Text(LocalizedStringKey(linkedCalendars.isEmpty ? "calendar_ios_connect" : "calendar_ios_manage"))
+                } icon: {
+                    Image("ic_calendar_24").resizable().renderingMode(.template).frame(width: 20, height: 20)
+                }
+            }
+            .font(.subheadline)
+            Text(LocalizedStringKey(linkedCalendars.isEmpty ? "calendar_ios_hint"
+                                    : (device.hasFullAccess ? "calendar_ios_linked" : "calendar_ios_permission")))
+                .font(.caption).foregroundColor(.secondary)
+        }
+    }
+
+    private func deviceEventRow(_ event: EKEvent) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            RoundedRectangle(cornerRadius: 2).fill(Color(cgColor: event.calendar.cgColor)).frame(width: 4)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(event.title ?? "").font(.headline)
+                Text(event.isAllDay ? String(localized: "calendar_all_day")
+                     : "\(event.startDate.formatted(date: .omitted, time: .shortened)) – \(event.endDate.formatted(date: .omitted, time: .shortened))")
+                    .font(.subheadline).foregroundColor(.secondary)
+                Text(event.calendar.title).font(.caption).foregroundColor(.secondary)
+            }
+            Spacer()
+        }
+        .padding(10)
+        .background(Color.gray.opacity(0.04))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.gray.opacity(0.2)))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func loadDeviceEvents() {
+        guard !teamId.isEmpty, !linkedCalendars.isEmpty,
+              let end = Calendar.current.date(byAdding: .day, value: 1, to: selectedDay) else {
+            deviceEvents = []
+            return
+        }
+        deviceEvents = device.events(scope: teamId, from: selectedDay, to: end)
+            .sorted { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }
     }
 
     private func eventRow(_ event: TeamMeetup) -> some View {
@@ -117,9 +191,13 @@ struct TeamEventDetailView: View {
     let teamId: String
     let planetCode: String
     let meetup: TeamMeetup
+    /// The day picked in the calendar: "Add to iOS Calendar" exports that occurrence.
+    var occurrenceDay: Date? = nil
     let onChanged: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var permissions = TeamEventPermissions(canEdit: false, canDelete: false)
+    @State private var exportEvent: EKEvent?
+    @State private var showExportPermission = false
     @State private var showEdit = false
     @State private var confirmDelete = false
     @State private var isDeleting = false
@@ -154,22 +232,44 @@ struct TeamEventDetailView: View {
                 ToolbarItem(placement: .primaryAction) {
                     if isDeleting {
                         ProgressView()
-                    } else if permissions.canEdit || permissions.canDelete {
+                    } else {
                         Menu {
                             if permissions.canEdit {
-                                Button { showEdit = true } label: { Label(LocalizedStringKey("calendar_edit_event"), systemImage: "pencil") }
+                                Button { showEdit = true } label: {
+                                    Label { Text(LocalizedStringKey("calendar_edit_event")) } icon: { Image("ic_dashboard_edit_24") }
+                                }
+                            }
+                            Button { Task { await exportToDevice() } } label: {
+                                Label { Text(LocalizedStringKey("calendar_ios_add_event")) } icon: { Image("ic_calendar_24") }
                             }
                             if permissions.canDelete {
                                 Button(role: .destructive) { confirmDelete = true } label: {
-                                    Label(LocalizedStringKey("calendar_delete_event"), systemImage: "trash")
+                                    Label { Text(LocalizedStringKey("calendar_delete_event")) } icon: { Image("ic_dashboard_delete_24") }
                                 }
                             }
-                        } label: { Image(systemName: "ellipsis.circle") }
+                        } label: {
+                            Image("ic_more_vert_24").resizable().renderingMode(.template).frame(width: 24, height: 24)
+                        }
                         .accessibilityLabel(Text(LocalizedStringKey("calendar_event_actions")))
                     }
                 }
             }
             .task { permissions = await client.permissions(for: meetup, teamId: teamId) }
+            .sheet(item: Binding(
+                get: { exportEvent.map(DeviceEventItem.init) },
+                set: { if $0 == nil { exportEvent = nil } }
+            )) { item in
+                DeviceEventEditor(event: item.event, store: DeviceCalendarStore.shared.store) { exportEvent = nil }
+                    .ignoresSafeArea()
+            }
+            .alert(LocalizedStringKey("calendar_ios_add_event"), isPresented: $showExportPermission) {
+                Button(LocalizedStringKey("cancel"), role: .cancel) {}
+                Button(LocalizedStringKey("calendar_google_settings")) {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+            } message: {
+                Text(LocalizedStringKey("calendar_ios_permission"))
+            }
             .sheet(isPresented: $showEdit) {
                 TeamEventEditorView(client: client, teamId: teamId, planetCode: planetCode, meetup: meetup, initialDay: meetup.startDay) {
                     onChanged()
@@ -183,6 +283,14 @@ struct TeamEventDetailView: View {
                 Text(String(format: NSLocalizedString("calendar_delete_confirm", comment: ""), meetup.title))
             }
         }
+    }
+
+    /// Opens the occurrence in iOS's event editor so the user picks the calendar and saves it.
+    private func exportToDevice() async {
+        let device = DeviceCalendarStore.shared
+        guard await device.requestAccess() else { showExportPermission = true; return }
+        let day = occurrenceDay.flatMap { meetup.occurs(on: $0) ? $0 : nil } ?? meetup.startDay
+        exportEvent = meetup.deviceEvent(occurrence: Calendar.current.startOfDay(for: day), in: device.store)
     }
 
     private func row(_ key: String, _ value: Text) -> some View {
@@ -219,9 +327,13 @@ struct TeamEventEditorView: View {
     let planetCode: String
     let meetup: TeamMeetup?
     let initialDay: Date
+    /// The calendar's events, to warn about overlaps on new events like Android.
+    var existingEvents: [TeamMeetup] = []
     let onSaved: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var draft = TeamEventDraft()
+    @State private var overlapKey: String?
+    @State private var pendingOverlapDraft: TeamEventDraft?
     @State private var hasEndDate = false
     @State private var hasStartTime = false
     @State private var hasEndTime = false
@@ -306,6 +418,16 @@ struct TeamEventEditorView: View {
                 }
             }
             .interactiveDismissDisabled(isSaving)
+            .alert(LocalizedStringKey("calendar_create_event"), isPresented: Binding(
+                get: { overlapKey != nil }, set: { if !$0 { overlapKey = nil } }
+            )) {
+                Button(LocalizedStringKey("cancel"), role: .cancel) { pendingOverlapDraft = nil }
+                Button(LocalizedStringKey("calendar_add_anyway")) {
+                    if let pending = pendingOverlapDraft { Task { await persist(pending, allowOverlaps: true) } }
+                }
+            } message: {
+                Text(LocalizedStringKey(overlapKey ?? ""))
+            }
         }
         .onAppear {
             guard !didLoad else { return }
@@ -342,6 +464,11 @@ struct TeamEventEditorView: View {
         if !hasEndTime { final.endTime = nil } else if final.endTime == nil {
             final.endTime = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: final.startDate)
         }
+        await persist(final, allowOverlaps: false)
+    }
+
+    @MainActor
+    private func persist(_ final: TeamEventDraft, allowOverlaps: Bool) async {
         isSaving = true
         errorKey = nil
         defer { isSaving = false }
@@ -349,6 +476,23 @@ struct TeamEventEditorView: View {
             if let meetup {
                 try await client.update(meetup, teamId: teamId, draft: final)
             } else {
+                if !allowOverlaps {
+                    var document = try final.json(isNew: true)
+                    document["_id"] = "new-event"
+                    if let candidate = TeamMeetup(document: document) {
+                        do {
+                            try validateCalendarOverlap(candidate: candidate, existing: existingEvents, scope: teamId)
+                        } catch let overlap as CalendarOverlap {
+                            if overlap == .checkFailed {
+                                errorKey = overlap.messageKey
+                            } else {
+                                pendingOverlapDraft = final
+                                overlapKey = overlap.messageKey
+                            }
+                            return
+                        }
+                    }
+                }
                 try await client.create(teamId: teamId, planetCode: planetCode, draft: final)
             }
             onSaved()

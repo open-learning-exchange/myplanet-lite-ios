@@ -107,6 +107,9 @@ struct ResourcesDashboardView: View {
     let selectedTeamId: String
     let selectedTeamName: String
     let isOffline: Bool
+    /// The learning dashboard shows only community resources and the teams dashboard only the
+    /// team's, as on Android; nil keeps the community/team picker.
+    var fixedSource: ResourcesSource? = nil
     @StateObject private var model = ResourcesDashboardViewModel()
     @State private var source: ResourcesSource = .community
     @State private var searchText = ""
@@ -127,10 +130,12 @@ struct ResourcesDashboardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("", selection: $source) {
-                ForEach(ResourcesSource.allCases) { Text(LocalizedStringKey($0.titleKey)).tag($0) }
+            if fixedSource == nil {
+                Picker("", selection: $source) {
+                    ForEach(ResourcesSource.allCases) { Text(LocalizedStringKey($0.titleKey)).tag($0) }
+                }
+                .pickerStyle(.segmented)
             }
-            .pickerStyle(.segmented)
 
             HStack(spacing: 10) {
                 HStack {
@@ -147,6 +152,10 @@ struct ResourcesDashboardView: View {
         }
         .padding(.horizontal, 24)
         .task(id: reloadKey) {
+            if let fixedSource, source != fixedSource {
+                source = fixedSource
+                return
+            }
             try? await Task.sleep(for: .milliseconds(searchText.isEmpty ? 0 : 350))
             guard !Task.isCancelled else { return }
             reload()
@@ -158,7 +167,7 @@ struct ResourcesDashboardView: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button { viewing = nil } label: { Image("ic_close").resizable().frame(width: 22, height: 22) }
+                            Button { viewing = nil } label: { Image("ic_close_24").resizable().frame(width: 22, height: 22) }
                         }
                     }
             }
@@ -260,13 +269,23 @@ struct ResourcesDashboardView: View {
 
     private var addMenu: some View {
         Menu {
-            ForEach(ResourceUploadKind.allCases) { kind in
-                Button { uploadKind = kind } label: {
-                    Label { Text(LocalizedStringKey(kind.titleKey)) } icon: { Image(icon(for: kind.rawValue)) }
+            Section {
+                ForEach(ResourceUploadKind.fileKinds) { kind in
+                    Button { uploadKind = kind } label: {
+                        Label { Text(LocalizedStringKey(kind.titleKey)) } icon: { Image(kind.iconName) }
+                    }
+                }
+            }
+            Section {
+                ForEach(ResourceUploadKind.captureKinds) { kind in
+                    Button { uploadKind = kind } label: {
+                        Label { Text(LocalizedStringKey(kind.titleKey)) } icon: { Image(kind.iconName) }
+                    }
                 }
             }
         } label: {
-            Image(systemName: "plus.circle").font(.title2).foregroundColor(.black)
+            Image("ic_add_24").resizable().renderingMode(.template)
+                .frame(width: 26, height: 26).foregroundColor(.black)
         }
         .disabled(isOffline || (source == .team && selectedTeamId.isEmpty))
         .accessibilityLabel(Text(LocalizedStringKey("resources_add_content_description")))
@@ -284,10 +303,10 @@ struct ResourcesDashboardView: View {
 
     private func icon(for type: String) -> String {
         switch type {
-        case "video": return "ic_course_step_video"
-        case "audio": return "ic_course_step_audio"
-        case "image": return "ic_course_step_image"
-        default: return "ic_course_step_pdf"
+        case "video": return "ic_course_step_video_24"
+        case "audio": return "ic_course_step_audio_24"
+        case "image": return "ic_course_step_image_24"
+        default: return "ic_course_step_pdf_24"
         }
     }
 

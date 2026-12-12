@@ -130,15 +130,15 @@ struct EditVoiceView: View {
     private var editorToolbar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 16) {
-                formatButton("Icon_Format_Bold") { format(prefix: "**", suffix: "**") }
-                formatButton("Icon_Format_Italic") { format(prefix: "_", suffix: "_") }
-                formatButton("Icon_Format_Header") { format(prefix: "# ", suffix: "") }
-                formatButton("Icon_Format_List_Bulleted") { format(prefix: "- ", suffix: "") }
-                formatButton("Icon_Format_List_Numbered") { format(prefix: "1. ", suffix: "") }
-                formatButton("Icon_Format_Quote") { format(prefix: "> ", suffix: "") }
-                formatButton("Icon_Format_Link") { format(prefix: "[", suffix: "](url)") }
+                formatButton("ic_format_bold_24") { format(prefix: "**", suffix: "**") }
+                formatButton("ic_format_italic_24") { format(prefix: "_", suffix: "_") }
+                formatButton("ic_format_heading_24") { format(prefix: "# ", suffix: "") }
+                formatButton("ic_format_list_bulleted_24") { format(prefix: "- ", suffix: "") }
+                formatButton("ic_format_list_numbered_24") { format(prefix: "1. ", suffix: "") }
+                formatButton("ic_format_quote_24") { format(prefix: "> ", suffix: "") }
+                formatButton("ic_insert_link_24") { format(prefix: "[", suffix: "](url)") }
                 PhotosPicker(selection: $photoItems, maxSelectionCount: 10, matching: .images) {
-                    toolbarIcon("Icon_Format_Image")
+                    toolbarIcon("ic_insert_photo_24")
                 }
                 if isGeneratingAIText {
                     ProgressView().controlSize(.small).frame(width: 24, height: 24)

@@ -37,14 +37,23 @@ struct TeamCalendarClient {
         username.replacingOccurrences(of: "org.couchdb.user:", with: "", options: .caseInsensitive)
     }
 
+    /// Planet community calendars use `code@parentCode` instead of a team document ID.
+    static func communityCalendarCode(_ calendarId: String) -> String? {
+        let parts = calendarId.split(separator: "@", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts.allSatisfy({ !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else { return nil }
+        return String(parts[0])
+    }
+
     func events(teamId: String) async throws -> [TeamMeetup] {
         guard !teamId.isEmpty else { return [] }
-        let team = try await object("db/teams/\(Self.segment(teamId))", method: "GET", body: nil)
-        if (team["public"] as? Bool) != true {
+        if Self.communityCalendarCode(teamId) == nil {
+          let team = try await object("db/teams/\(Self.segment(teamId))", method: "GET", body: nil)
+          if (team["public"] as? Bool) != true {
             let members = try await find("teams", selector: [
                 "docType": "membership", "teamId": teamId, "userId": userId
             ], limit: 1)
             if members.isEmpty { throw TeamCalendarError.accessDenied }
+          }
         }
         var events: [String: TeamMeetup] = [:]
         var bookmark: String?
@@ -53,7 +62,8 @@ struct TeamCalendarClient {
             if let bookmark { body["bookmark"] = bookmark }
             let response = try await object("db/meetups/_find", method: "POST", body: body)
             let docs = response["docs"] as? [[String: Any]] ?? []
-            for doc in docs where ((doc["link"] as? [String: Any])?["teams"] as? String) == teamId {
+            for doc in docs where ((doc["link"] as? [String: Any])?["teams"] as? String) == teamId
+                && (doc["_deleted"] as? Bool) != true {
                 if let meetup = TeamMeetup(document: doc) { events[meetup.id] = meetup }
             }
             let next = response["bookmark"] as? String
@@ -65,10 +75,20 @@ struct TeamCalendarClient {
 
     func create(teamId: String, planetCode: String, draft: TeamEventDraft) async throws {
         var document = try draft.json(isNew: true)
-        let team = try await object("db/teams/\(Self.segment(teamId))", method: "GET", body: nil)
-        guard let type = team["teamType"] as? String, !type.isEmpty,
-              let teamPlanet = (team["teamPlanetCode"] as? String).flatMap({ $0.isEmpty ? nil : $0 }) ?? team["planetCode"] as? String,
-              !teamPlanet.isEmpty else { throw TeamCalendarError.invalidResponse }
+        let type: String
+        let teamPlanet: String
+        if let communityCode = Self.communityCalendarCode(teamId) {
+            guard planetCode == communityCode else { throw TeamCalendarError.invalidResponse }
+            type = "sync"
+            teamPlanet = communityCode
+        } else {
+            let team = try await object("db/teams/\(Self.segment(teamId))", method: "GET", body: nil)
+            guard let teamType = team["teamType"] as? String, !teamType.isEmpty,
+                  let code = (team["teamPlanetCode"] as? String).flatMap({ $0.isEmpty ? nil : $0 }) ?? team["planetCode"] as? String,
+                  !code.isEmpty else { throw TeamCalendarError.invalidResponse }
+            type = teamType
+            teamPlanet = code
+        }
         document["createdBy"] = plainUsername
         document["sourcePlanet"] = planetCode
         document["createdDate"] = Int64(Date().timeIntervalSince1970 * 1000)

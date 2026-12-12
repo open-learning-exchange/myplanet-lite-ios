@@ -33,7 +33,7 @@ struct LoginView: View {
                 .ignoresSafeArea()
 
             Button(action: onLanguageTap) {
-                Image("IconLang")
+                Image("translate_24")
                     .resizable()
                     .scaledToFit()
                     .frame(width: 32, height: 32)
@@ -70,7 +70,7 @@ struct LoginView: View {
                         onClearServersTap: onClearServersTap
                     )
 
-                    Image(isServerConnected ? "IconConnected" : "IconDisconnected")
+                    Image(isServerConnected ? "ic_server_connected" : "ic_server_disconnected")
                         .resizable()
                         .renderingMode(.original)
                         .frame(width: 24, height: 24)

@@ -8,7 +8,7 @@ extension VoicesDashboardView {
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             Group {
-                if source == .team && selectedTeamName.isEmpty {
+                if (source == .team && selectedTeamName.isEmpty) || (source == .enterprise && enterpriseId.isEmpty) {
                     VStack(spacing: 16) {
                         Spacer()
                         Image(systemName: "person.3.fill")
@@ -102,7 +102,7 @@ extension VoicesDashboardView {
                 .padding(.trailing, 24)
                 .padding(.bottom, 24)
         }
-        .task(id: "\(source.rawValue)|\(selectedTeamName)|\(refreshCounter)|\(planetCode)|\(parentCode)") {
+        .task(id: "\(source.rawValue)|\(selectedTeamName)|\(enterpriseId)|\(refreshCounter)|\(planetCode)|\(parentCode)") {
             await refreshVoicesLogic()
         }
         .refreshable {
@@ -190,6 +190,8 @@ extension VoicesDashboardView {
     }
     var draggableFAB: some View {
         Button {
+            // The composer reads the feed it posts to from this setting.
+            UserDefaults.standard.set(source.rawValue, forKey: "voices_source")
             showAddVoice = true
         } label: {
             ZStack {
@@ -317,7 +319,9 @@ extension VoicesDashboardView {
         isLoading = true
         defer { isLoading = false }
 
-        let pageSize = 20
+        // Android's settings drawer lets the user choose 10, 20 or 40 voices per page.
+        let stored = UserDefaults.standard.integer(forKey: "voice_page_size")
+        let pageSize = [10, 20, 40].contains(stored) ? stored : 20
         let requestedSkip = skip
         let startedAt = Date()
         appLog("[Voices] load start source=\(source.rawValue) team=\(selectedTeamName) skip=\(requestedSkip)")

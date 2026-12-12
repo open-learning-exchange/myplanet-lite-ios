@@ -11,11 +11,15 @@ struct TeamsDashboardView: View {
     let userPlanetCode: String
     let authSessionCookie: String
     var sessionPassword = ""
+    /// Shown as the "My teams" section of the teams dashboard, without the back button.
+    var embedded = false
     let onBack: () -> Void
     @AppStorage("remembered_username") var rememberedUsername = ""
     @AppStorage("remembered_password") var rememberedPassword = ""
     @AppStorage("selected_team_id") var selectedTeamId = ""
     @AppStorage("selected_team_name") var selectedTeamName = ""
+    @AppStorage("selected_team_type") var selectedTeamType = ""
+    @AppStorage("selected_team_planet_code") var selectedTeamPlanetCode = ""
     @State var teams: [TeamSummary] = []
     @State var availableTeams: [AvailableTeamSummary] = []
     @State var pendingJoinTeamIds: Set<String> = []

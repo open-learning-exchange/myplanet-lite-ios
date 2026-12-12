@@ -345,6 +345,9 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "myPlanet Lite adds team events to your calendar and checks them for conflicts.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "myPlanet Lite uses the camera to take photos and videos for resources.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "myPlanet Lite uses the microphone to record audio and videos for resources.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -377,6 +380,9 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "myPlanet Lite adds team events to your calendar and checks them for conflicts.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "myPlanet Lite uses the camera to take photos and videos for resources.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "myPlanet Lite uses the microphone to record audio and videos for resources.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

@@ -30,9 +30,9 @@ struct SurveysDashboardView: View {
 
         var iconName: String {
             switch self {
-            case .new: return "Icon_Survey_New"
-            case .open: return "Icon_Survey_Open"
-            case .finish: return "Icon_Survey_Finish"
+            case .new: return "ic_survey_new_24"
+            case .open: return "ic_survey_viewed_24"
+            case .finish: return "ic_survey_completed_24"
             }
         }
     }

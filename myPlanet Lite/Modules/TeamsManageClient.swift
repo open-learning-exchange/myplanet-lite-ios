@@ -42,29 +42,35 @@ struct TeamsManageClient {
 
     // MARK: Create
 
+    /// Creates a team, or an enterprise with `type` "enterprise", `teamType` "sync", and its
+    /// services and rules, as Android's create dialog does.
     func createTeam(
         name rawName: String, description: String, isPublic: Bool,
-        planetCode: String, parentCode: String, cover: TeamCoverImage?
+        planetCode: String, parentCode: String, cover: TeamCoverImage?,
+        type entityType: String = "team", teamType: String = "local",
+        services: String = "", rules: String = ""
     ) async throws -> String {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw TeamsManageError.missingName }
         guard !planetCode.isEmpty, !parentCode.isEmpty else { throw TeamsManageError.invalidConfiguration }
-        if try await nameTaken(name, type: "team", excludingId: "") { throw TeamsManageError.duplicateName }
+        if try await nameTaken(name, type: entityType, excludingId: "") { throw TeamsManageError.duplicateName }
 
         var team: [String: Any] = [
             "name": name, "description": description.trimmingCharacters(in: .whitespacesAndNewlines),
-            "services": "", "rules": "", "requests": [Any](), "teamType": "local",
+            "services": services.trimmingCharacters(in: .whitespacesAndNewlines),
+            "rules": rules.trimmingCharacters(in: .whitespacesAndNewlines),
+            "requests": [Any](), "teamType": teamType,
             "public": isPublic, "limit": 12, "status": "active",
             "createdDate": Int64(Date().timeIntervalSince1970 * 1000),
             "teamPlanetCode": planetCode, "parentCode": parentCode,
-            "createdBy": userId, "type": "team"
+            "createdBy": userId, "type": entityType
         ]
         if let cover { Self.putCover(cover, into: &team) }
         let created = try await object(path: "db/teams", method: "POST", body: team)
         guard let teamId = created["id"] as? String, !teamId.isEmpty else { throw TeamsManageError.invalidResponse }
 
         let membership: [String: Any] = [
-            "teamId": teamId, "teamPlanetCode": planetCode, "teamType": "local",
+            "teamId": teamId, "teamPlanetCode": planetCode, "teamType": teamType,
             "userId": userId, "userPlanetCode": planetCode, "docType": "membership", "isLeader": true
         ]
         if try await find(db: "teams", selector: membership, limit: 1).isEmpty {
@@ -75,7 +81,10 @@ struct TeamsManageClient {
 
     // MARK: Edit
 
-    func updateTeam(id: String, name rawName: String, description: String, isPublic: Bool, cover: TeamCoverImage?) async throws {
+    func updateTeam(
+        id: String, name rawName: String, description: String, isPublic: Bool, cover: TeamCoverImage?,
+        services: String? = nil, rules: String? = nil
+    ) async throws {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw TeamsManageError.missingName }
         var team = try await fetchTeam(id: id)
@@ -88,6 +97,8 @@ struct TeamsManageClient {
         team["name"] = name
         team["description"] = description.trimmingCharacters(in: .whitespacesAndNewlines)
         team["public"] = isPublic
+        if let services { team["services"] = services.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if let rules { team["rules"] = rules.trimmingCharacters(in: .whitespacesAndNewlines) }
         if let cover {
             var attachments = team["_attachments"] as? [String: Any] ?? [:]
             if let old = team["coverFileName"] as? String, !old.isEmpty { attachments.removeValue(forKey: old) }

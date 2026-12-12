@@ -23,6 +23,8 @@ extension VoicesDashboardView {
                     "_id": "\(planetCode)@\(parentCode)"
                 ]
             ]
+        case .enterprise:
+            break
         case .team:
             if !planetCode.isEmpty {
                 selector["createdOn"] = planetCode
@@ -38,10 +40,22 @@ extension VoicesDashboardView {
 
         // Replies never belong to the main feed. Filtering them on the server keeps
         // pagination aligned with the number of visible voices.
-        selector["$or"] = [
+        let notReplies: [[String: Any]] = [
             ["replyTo": ["$exists": false]],
             ["replyTo": ""]
         ]
+        if source == .enterprise {
+            // Android's enterprise feed: voices shared with the enterprise, old or new style.
+            selector["$and"] = [
+                ["$or": [
+                    ["viewableBy": "teams", "viewableId": enterpriseId],
+                    ["viewIn": ["$elemMatch": ["_id": enterpriseId, "section": "teams"]]]
+                ]],
+                ["$or": notReplies]
+            ]
+        } else {
+            selector["$or"] = notReplies
+        }
 
         let requestBody: [String: Any] = [
             "selector": selector,
@@ -345,12 +359,12 @@ extension VoicesDashboardView {
     }
     func voiceActionBar(for voice: VoicePost) -> some View {
         HStack(spacing: 12) {
-            actionButton(icon: "Icon_Action_Comment", count: voice.commentCount) {
+            actionButton(icon: "ic_comment_24", count: voice.commentCount) {
                 selectedVoiceForDetail = voice
             }
             if canEdit(voice) {
                 barDivider
-                actionButton(icon: "Icon_Action_Edit") {
+                actionButton(icon: "ic_dashboard_edit_24") {
                     voiceToEdit = voice
                 }
             }
@@ -359,13 +373,13 @@ extension VoicesDashboardView {
                 if deletingVoiceID == voice.id {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity)
                 } else {
-                    actionButton(icon: "Icon_Action_Delete") {
+                    actionButton(icon: "ic_dashboard_delete_24") {
                         voiceToDelete = voice
                     }
                 }
             }
             barDivider
-            actionButton(icon: "Icon_Action_Share") {
+            actionButton(icon: "ic_dashboard_share_24") {
                 shareVoice(post: voice)
             }
         }

@@ -53,12 +53,12 @@ extension TeamsDashboardView {
             Menu {
                 if canEdit {
                     Button { editingTeam = target } label: {
-                        Label { Text(LocalizedStringKey("teams_manage_edit")) } icon: { Image("Icon_Action_Edit") }
+                        Label { Text(LocalizedStringKey("teams_manage_edit")) } icon: { Image("ic_dashboard_edit_24") }
                     }
                 }
                 if canDelete {
                     Button(role: .destructive) { pendingDeleteTeam = target } label: {
-                        Label { Text(LocalizedStringKey("teams_manage_delete")) } icon: { Image("Icon_Action_Delete") }
+                        Label { Text(LocalizedStringKey("teams_manage_delete")) } icon: { Image("ic_dashboard_delete_24") }
                     }
                 }
             } label: {

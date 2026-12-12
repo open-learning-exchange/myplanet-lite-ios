@@ -1,12 +1,16 @@
 {
-  "images" : [
+  "images": [
     {
-      "filename" : "ic_generate_ia.svg",
-      "idiom" : "universal"
+      "filename": "ic_generate_ia.svg",
+      "idiom": "universal"
     }
   ],
-  "info" : {
-    "author" : "xcode",
-    "version" : 1
+  "info": {
+    "author": "xcode",
+    "version": 1
+  },
+  "properties": {
+    "preserves-vector-representation": true,
+    "template-rendering-intent": "template"
   }
 }

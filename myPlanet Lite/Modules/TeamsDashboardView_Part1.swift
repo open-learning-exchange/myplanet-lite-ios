@@ -9,11 +9,13 @@ extension TeamsDashboardView {
         ZStack {
             VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 12) {
-                        Button {
-                            onBack()
-                        } label: {
-                            Image(systemName: "chevron.left")
-                                .foregroundColor(.black)
+                        if !embedded {
+                            Button {
+                                onBack()
+                            } label: {
+                                Image(systemName: "chevron.left")
+                                    .foregroundColor(.black)
+                            }
                         }
                         Text(LocalizedStringKey("teams_title"))
                             .font(.title2.weight(.semibold))
@@ -62,7 +64,7 @@ extension TeamsDashboardView {
                                             guard !team.isLeader else { return }
                                             pendingLeaveTeam = team
                                         } label: {
-                                            Image(team.isLeader ? "Icon_Team_Leader" : "Icon_Team_Exit")
+                                            Image(team.isLeader ? "ic_crown_24" : "ic_group_leave_24")
                                                 .resizable()
                                                 .renderingMode(.template)
                                                 .scaledToFit()
@@ -74,6 +76,8 @@ extension TeamsDashboardView {
                                             let isNewSelection = selectedTeamId != team.id
                                             selectedTeamId = team.id
                                             selectedTeamName = team.name
+                                            selectedTeamType = team.teamType ?? ""
+                                            selectedTeamPlanetCode = team.teamPlanetCode ?? ""
                                             if isNewSelection {
                                                 Task {
                                                     await TeamActivityLogger.recordVisit(
@@ -130,7 +134,7 @@ extension TeamsDashboardView {
                                                 await requestTeamMembership(team: team)
                                             }
                                         } label: {
-                                            Image(isJoinPending(for: team.id) ? "Icon_Team_Pending" : "Icon_Team_Join")
+                                            Image(isJoinPending(for: team.id) ? "ic_wait_response_24" : "ic_group_join_24")
                                                 .resizable()
                                                 .renderingMode(.template)
                                                 .scaledToFit()

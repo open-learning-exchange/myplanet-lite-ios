@@ -153,10 +153,10 @@ extension VoiceDetailView {
             Divider()
 
             HStack(spacing: 12) {
-                actionButton(icon: "Icon_Action_Comment", count: comments.isEmpty ? post.commentCount : comments.count)
+                actionButton(icon: "ic_comment_24", count: comments.isEmpty ? post.commentCount : comments.count)
                 if canEditPost {
                     barDivider
-                    actionButton(icon: "Icon_Action_Edit") {
+                    actionButton(icon: "ic_dashboard_edit_24") {
                         voiceToEdit = post
                     }
                 }
@@ -165,13 +165,13 @@ extension VoiceDetailView {
                     if isDeletingVoice {
                         ProgressView().controlSize(.small).frame(maxWidth: .infinity)
                     } else {
-                        actionButton(icon: "Icon_Action_Delete") {
+                        actionButton(icon: "ic_dashboard_delete_24") {
                             showDeleteConfirmation = true
                         }
                     }
                 }
                 barDivider
-                actionButton(icon: "Icon_Action_Share") {
+                actionButton(icon: "ic_dashboard_share_24") {
                     onShare(post)
                 }
             }
@@ -376,14 +376,14 @@ extension VoiceDetailView {
     var commentComposer: some View {
         VStack(spacing: 8) {
             HStack(spacing: 12) {
-                commentFormatButton(icon: "Icon_Format_Bold") { applyCommentFormatting(prefix: "**", suffix: "**") }
-                commentFormatButton(icon: "Icon_Format_Italic") { applyCommentFormatting(prefix: "_", suffix: "_") }
-                commentFormatButton(icon: "Icon_Format_Header") { applyCommentHeaderFormatting() }
-                commentFormatButton(icon: "Icon_Format_List_Bulleted") { applyCommentBulletedListFormatting() }
-                commentFormatButton(icon: "Icon_Format_List_Numbered") { applyCommentNumberedListFormatting() }
-                commentFormatButton(icon: "Icon_Format_Quote") { applyCommentQuoteFormatting() }
-                commentFormatButton(icon: "Icon_Format_Link") { applyCommentFormatting(prefix: "[", suffix: "](url)") }
-                commentFormatButton(icon: "Icon_Format_Image") { applyCommentFormatting(prefix: "![", suffix: "](image_url)") }
+                commentFormatButton(icon: "ic_format_bold_24") { applyCommentFormatting(prefix: "**", suffix: "**") }
+                commentFormatButton(icon: "ic_format_italic_24") { applyCommentFormatting(prefix: "_", suffix: "_") }
+                commentFormatButton(icon: "ic_format_heading_24") { applyCommentHeaderFormatting() }
+                commentFormatButton(icon: "ic_format_list_bulleted_24") { applyCommentBulletedListFormatting() }
+                commentFormatButton(icon: "ic_format_list_numbered_24") { applyCommentNumberedListFormatting() }
+                commentFormatButton(icon: "ic_format_quote_24") { applyCommentQuoteFormatting() }
+                commentFormatButton(icon: "ic_insert_link_24") { applyCommentFormatting(prefix: "[", suffix: "](url)") }
+                commentFormatButton(icon: "ic_insert_photo_24") { applyCommentFormatting(prefix: "![", suffix: "](image_url)") }
                 if isGeneratingAIText {
                     ProgressView()
                         .progressViewStyle(.circular)

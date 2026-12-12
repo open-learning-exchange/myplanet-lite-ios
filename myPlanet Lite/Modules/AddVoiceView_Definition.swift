@@ -25,6 +25,11 @@ struct AddVoiceView: View {
     @AppStorage("planet_code") var planetCode = ""
     @AppStorage("planet_parent_code") var planetParentCode = ""
     @AppStorage("selected_team_name") var selectedTeamName = ""
+    @AppStorage("selected_team_id") var selectedTeamId = ""
+    @AppStorage("selected_enterprise_id") var selectedEnterpriseId = ""
+    @AppStorage("selected_enterprise_name") var selectedEnterpriseName = ""
+    @AppStorage("selected_enterprise_type") var selectedEnterpriseType = ""
+    @AppStorage("selected_enterprise_planet_code") var selectedEnterprisePlanetCode = ""
     @AppStorage("voices_source") var voicesSourceRawValue = VoicesSource.community.rawValue
     @AppStorage("app_language") var appLanguage = "en"
     @AppStorage("planet_keys") var planetKeysData = ""

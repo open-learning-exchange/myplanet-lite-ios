@@ -19,7 +19,7 @@ struct CourseOverviewView: View {
                     .font(.title2.bold()).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 12)
                 Button { dismiss() } label: {
-                    Image("ic_close").resizable().renderingMode(.template).frame(width: 22, height: 22)
+                    Image("ic_close_24").resizable().renderingMode(.template).frame(width: 22, height: 22)
                         .frame(width: 44, height: 44)
                 }.buttonStyle(.plain)
             }
@@ -37,7 +37,7 @@ struct CourseOverviewView: View {
                     ForEach(Array(course.steps.enumerated()), id: \.element.id) { index, step in
                         HStack(spacing: 12) {
                             if index < completedStep {
-                                Image("ic_course_check").resizable().frame(width: 24, height: 24)
+                                Image("ic_course_check_24").resizable().frame(width: 24, height: 24)
                             } else {
                                 Color.clear.frame(width: 24, height: 24)
                             }
@@ -106,16 +106,16 @@ struct CourseStepIconsView: View {
         for resource in step.resources {
             let icon: String
             switch resource.normalizedType {
-            case "video": icon = "ic_course_step_video"
-            case "audio": icon = "ic_course_step_audio"
-            case "image": icon = "ic_course_step_image"
-            case "pdf": icon = "ic_course_step_pdf"
+            case "video": icon = "ic_course_step_video_24"
+            case "audio": icon = "ic_course_step_audio_24"
+            case "image": icon = "ic_course_step_image_24"
+            case "pdf": icon = "ic_course_step_pdf_24"
             default: icon = "system:doc"
             }
             if !values.contains(icon) { values.append(icon) }
         }
-        if step.survey != nil { values.append("ic_course_step_survey") }
-        if step.exam != nil { values.append("ic_course_step_exam") }
+        if step.survey != nil { values.append("ic_course_step_survey_24") }
+        if step.exam != nil { values.append("ic_course_step_exam_24") }
         if values.isEmpty { values.append("system:doc.text") }
         return values
     }
