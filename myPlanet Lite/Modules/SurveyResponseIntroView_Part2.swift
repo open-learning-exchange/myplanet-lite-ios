@@ -1,8 +1,5 @@
 import SwiftUI
 import UIKit
-import PhotosUI
-import Network
-import Combine
 
 extension SurveyResponseIntroView {
     @ViewBuilder
@@ -274,6 +271,10 @@ extension SurveyResponseIntroView {
                 questionValidationErrors[key] = "survey_response_other_required"
                 return false
             }
+            if question.isExam && !isCurrentExamAnswerCorrect(question, index: index) {
+                questionValidationErrors[key] = "course_exam_incorrect"
+                return false
+            }
         case "selectmultiple":
             let answerChoices = selectedMultipleChoices(for: question, index: index)
             guard !answerChoices.isEmpty else {
@@ -286,6 +287,10 @@ extension SurveyResponseIntroView {
             if selectedMultipleContainsOther(question, key: key),
                otherChoiceTexts[key, default: ""].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 questionValidationErrors[key] = "survey_response_other_required"
+                return false
+            }
+            if question.isExam && !isCurrentExamAnswerCorrect(question, index: index) {
+                questionValidationErrors[key] = "course_exam_incorrect"
                 return false
             }
         case "ratingscale":
@@ -332,9 +337,22 @@ extension SurveyResponseIntroView {
         let answerPayloads = survey.questions.enumerated().map { index, question in
             surveyAnswerPayload(for: question, submissionQuestion: submissionQuestion(at: index), index: index)
         }
+        if submissionSurvey.isExam {
+            let requiredPercentage = submissionSurvey.passingPercentage ?? 100
+            let percentage = ExamGradingService.percentage(
+                answers: answerPayloads,
+                questions: submissionSurvey.questions
+            )
+            guard percentage >= requiredPercentage else {
+                isSubmitting = false
+                showFirstIncorrectExamAnswer(answerPayloads)
+                return
+            }
+        }
         let canReachServer = await canReachConfiguredServer()
         if shouldSavePendingOnly && !canReachServer {
             savePendingDraft(answers: answerPayloads, canReachServer: false)
+            onSubmissionCompleted()
             isSubmitting = false
             draftSavedMessageKey = "survey_response_saved_pending"
             showDraftSavedAlert = true
@@ -350,6 +368,7 @@ extension SurveyResponseIntroView {
             discardProgressDraft()
             SurveyLocalStatusStore.set(.completed, username: submissionUsername, surveyId: survey.id)
             onDraftSaved()
+            onSubmissionCompleted()
             draftSavedMessageKey = "survey_response_submitted"
             showDraftSavedAlert = true
         } else {

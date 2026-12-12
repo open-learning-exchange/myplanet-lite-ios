@@ -28,6 +28,7 @@ struct SurveyResponseIntroView: View {
     let selectedTeamName: String
     let progressDraftKey: String?
     let onDraftSaved: () -> Void
+    var onSubmissionCompleted: () -> Void = {}
     @Environment(\.dismiss) var dismiss
     @Environment(\.scenePhase) var scenePhase
     @AppStorage("app_language") var appLanguage = "en"
@@ -64,4 +65,12 @@ struct SurveyResponseIntroView: View {
     @State var showExitDraftConfirmation = false
     @State var didRestoreProgressDraft = false
     @State var activeProgressDraftKey: String? = nil
+}
+
+extension SurveyResponseIntroView {
+    func submissionCompletionAction(_ action: @escaping () -> Void) -> Self {
+        var copy = self
+        copy.onSubmissionCompleted = action
+        return copy
+    }
 }

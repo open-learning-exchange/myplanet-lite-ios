@@ -299,3 +299,6 @@
 "profile_error_avatar" = "The avatar is too large.";
 "profile_error_server" = "Server error";
 "profile_error_response" = "Invalid server response.";
+"courses_required_content_title" = "Required content";
+"courses_required_content_message" = "Complete the exam or survey to continue.";
+"course_exam_incorrect" = "Some answers are incorrect. Try again.";

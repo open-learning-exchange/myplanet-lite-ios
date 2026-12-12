@@ -74,12 +74,12 @@ extension SurveyResponseIntroView {
             "parent": surveyParentPayload(),
             "user": surveyUserPayload(),
             "team": [
-                "_id": selectedTeamId,
+                "_id": submissionSurvey.teamId ?? selectedTeamId,
                 "name": selectedTeamName,
                 "type": "local"
             ],
             "grade": answers.reduce(0) { $0 + $1.grade },
-            "status": "complete",
+            "status": submissionStatus,
             "startTime": now,
             "lastUpdateTime": now,
             "source": planetCode,
@@ -104,7 +104,7 @@ extension SurveyResponseIntroView {
             "_id": submissionSurvey.id,
             "_rev": submissionSurvey.rev ?? NSNull(),
             "name": submissionSurvey.name,
-            "type": "surveys",
+            "type": submissionSurvey.isExam ? "courses" : "surveys",
             "passingPercentage": submissionSurvey.passingPercentage ?? NSNull(),
             "teamShareAllowed": submissionSurvey.teamShareAllowed ?? false,
             "questions": submissionSurvey.questions.map { questionPayload($0) },
@@ -115,7 +115,7 @@ extension SurveyResponseIntroView {
         [
             "body": question.body,
             "type": question.type ?? "input",
-            "correctChoice": question.correctChoice ?? NSNull(),
+            "correctChoice": correctChoicePayload(question),
             "marks": question.marks ?? NSNull(),
             "choices": question.choices.map { choicePayload($0) },
             "hasOtherOption": question.hasOtherOption,
@@ -128,6 +128,10 @@ extension SurveyResponseIntroView {
             "text": choice.text,
             "isOther": choice.isOther
         ]
+    }
+    func correctChoicePayload(_ question: SurveyQuestion) -> Any {
+        if question.correctChoices.count > 1 { return question.correctChoices }
+        return question.correctChoice ?? NSNull()
     }
     func surveyUserPayload() -> [String: Any] {
         var payload: [String: Any] = [
@@ -253,10 +257,35 @@ extension SurveyResponseIntroView {
     }
     func surveyAnswerPayload(for question: SurveyQuestion, submissionQuestion: SurveyQuestion?, index: Int? = nil) -> SurveyAnswerPayload {
         let questionForScoring = submissionQuestion ?? question
+        let value = surveyAnswerValue(for: question, submissionQuestion: submissionQuestion, index: index)
         return SurveyAnswerPayload.survey(
-            value: surveyAnswerValue(for: question, submissionQuestion: submissionQuestion, index: index),
-            question: questionForScoring
+            value: value,
+            question: questionForScoring,
+            isCorrect: questionForScoring.isExam ? ExamGradingService.isCorrect(value, for: questionForScoring) : nil
         )
+    }
+
+    func isCurrentExamAnswerCorrect(_ question: SurveyQuestion, index: Int?) -> Bool {
+        let resolvedIndex = index ?? max(currentStep - firstQuestionStep, 0)
+        let scoringQuestion = submissionQuestion(at: resolvedIndex) ?? question
+        let value = surveyAnswerValue(for: question, submissionQuestion: scoringQuestion, index: resolvedIndex)
+        return ExamGradingService.isCorrect(value, for: scoringQuestion)
+    }
+
+    func showFirstIncorrectExamAnswer(_ answers: [SurveyAnswerPayload]) {
+        guard let index = answers.firstIndex(where: { !$0.passed }), survey.questions.indices.contains(index) else {
+            return
+        }
+        currentStep = firstQuestionStep + index
+        questionValidationErrors[answerKey(for: survey.questions[index], index: index)] = "course_exam_incorrect"
+    }
+
+    var submissionStatus: String {
+        if submissionSurvey.isExam,
+           submissionSurvey.questions.contains(where: { ["input", "textarea"].contains($0.normalizedType) }) {
+            return "requires grading"
+        }
+        return "complete"
     }
     func surveyAnswerValue(for question: SurveyQuestion, submissionQuestion: SurveyQuestion?, index: Int? = nil) -> SurveyAnswerValue {
         let key = answerKey(for: question, index: index)

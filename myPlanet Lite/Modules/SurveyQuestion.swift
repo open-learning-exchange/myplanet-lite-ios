@@ -10,6 +10,7 @@ struct SurveyQuestion: Codable {
     let type: String?
     let choices: [SurveyQuestionChoice]
     let correctChoice: String?
+    let correctChoices: [String]
     let hasOtherOption: Bool
     let scaleMax: Int?
     let marks: Int?
@@ -22,6 +23,7 @@ struct SurveyQuestion: Codable {
         type: String?,
         choices: [SurveyQuestionChoice],
         correctChoice: String? = nil,
+        correctChoices: [String]? = nil,
         hasOtherOption: Bool = false,
         scaleMax: Int? = nil,
         marks: Int? = nil,
@@ -33,6 +35,7 @@ struct SurveyQuestion: Codable {
         self.type = type
         self.choices = choices
         self.correctChoice = correctChoice
+        self.correctChoices = correctChoices ?? correctChoice.map { [$0] } ?? []
         self.hasOtherOption = hasOtherOption
         self.scaleMax = scaleMax
         self.marks = marks
@@ -64,7 +67,9 @@ struct SurveyQuestion: Codable {
         body = (try? container.decode(String.self, forKey: .body)) ?? ""
         type = try? container.decodeIfPresent(String.self, forKey: .type)
         choices = (try? container.decodeIfPresent([SurveyQuestionChoice].self, forKey: .choices)) ?? []
-        correctChoice = container.decodeFlexibleStringIfPresent(forKey: .correctChoice)
+        let normalizedCorrectChoices = Self.decodeCorrectChoices(from: container)
+        correctChoices = normalizedCorrectChoices
+        correctChoice = normalizedCorrectChoices.first
         hasOtherOption = (try? container.decodeIfPresent(Bool.self, forKey: .hasOtherOption)) ?? false
         scaleMax = container.decodeFlexibleIntIfPresent(forKey: .scaleMax)
         marks = container.decodeFlexibleIntIfPresent(forKey: .marks)
@@ -82,7 +87,11 @@ struct SurveyQuestion: Codable {
         try container.encode(body, forKey: .body)
         try container.encodeIfPresent(type, forKey: .type)
         try container.encode(choices, forKey: .choices)
-        try container.encodeIfPresent(correctChoice, forKey: .correctChoice)
+        if correctChoices.count > 1 {
+            try container.encode(correctChoices, forKey: .correctChoice)
+        } else {
+            try container.encodeIfPresent(correctChoice, forKey: .correctChoice)
+        }
         try container.encode(hasOtherOption, forKey: .hasOtherOption)
         try container.encodeIfPresent(scaleMax, forKey: .scaleMax)
         try container.encodeIfPresent(marks, forKey: .marks)
@@ -108,5 +117,25 @@ struct SurveyQuestion: Codable {
             return choices + [.other]
         }
         return choices
+    }
+
+    private struct CorrectChoiceObject: Decodable {
+        let id: String?
+        let underscoreId: String?
+        let text: String?
+        enum CodingKeys: String, CodingKey { case id, underscoreId = "_id", text }
+        var value: String? { id ?? underscoreId ?? text }
+    }
+
+    private static func decodeCorrectChoices(
+        from container: KeyedDecodingContainer<CodingKeys>
+    ) -> [String] {
+        if let values = try? container.decode([String].self, forKey: .correctChoice) {
+            return values.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        }
+        if let objects = try? container.decode([CorrectChoiceObject].self, forKey: .correctChoice) {
+            return objects.compactMap(\.value).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        }
+        return container.decodeFlexibleStringIfPresent(forKey: .correctChoice).map { [$0] } ?? []
     }
 }

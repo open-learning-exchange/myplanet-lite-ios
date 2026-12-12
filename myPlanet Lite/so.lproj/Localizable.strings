@@ -183,3 +183,6 @@
 "voice_delete_missing_identity" = "Codku ma laha aqoonsi ama dib-u-eegis sax ah.";
 "voice_delete_invalid_response" = "Server-ku wuxuu soo celiyay jawaab aan sax ahayn.";
 "voice_delete_in_progress" = "Tirtiriddu mar hore ayay socotaa.";
+"courses_required_content_title" = "Waxyaabaha loo baahan yahay";
+"courses_required_content_message" = "Dhammaystir imtixaanka ama sahanka si aad u sii waddo.";
+"course_exam_incorrect" = "Jawaabaha qaarkood waa khaldan yihiin. Mar kale isku day.";

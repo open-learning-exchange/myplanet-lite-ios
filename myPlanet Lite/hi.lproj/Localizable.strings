@@ -183,3 +183,6 @@
 "voice_delete_missing_identity" = "आवाज़ का पहचानकर्ता या संशोधन मान्य नहीं है।";
 "voice_delete_invalid_response" = "सर्वर ने अमान्य प्रतिक्रिया दी।";
 "voice_delete_in_progress" = "हटाने की प्रक्रिया पहले से चल रही है।";
+"courses_required_content_title" = "आवश्यक सामग्री";
+"courses_required_content_message" = "जारी रखने के लिए परीक्षा या सर्वेक्षण पूरा करें।";
+"course_exam_incorrect" = "कुछ उत्तर गलत हैं। फिर से प्रयास करें।";

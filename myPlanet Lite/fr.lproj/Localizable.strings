@@ -183,3 +183,6 @@
 "voice_delete_missing_identity" = "La voix n’a pas d’identifiant ou de révision valide.";
 "voice_delete_invalid_response" = "Le serveur a renvoyé une réponse invalide.";
 "voice_delete_in_progress" = "La suppression est déjà en cours.";
+"courses_required_content_title" = "Contenu obligatoire";
+"courses_required_content_message" = "Terminez l’examen ou l’enquête pour continuer.";
+"course_exam_incorrect" = "Certaines réponses sont incorrectes. Réessayez.";

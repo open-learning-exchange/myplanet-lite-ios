@@ -183,3 +183,6 @@
 "voice_delete_missing_identity" = "आवाजसँग मान्य पहिचानकर्ता वा संशोधन छैन।";
 "voice_delete_invalid_response" = "सर्भरले अमान्य प्रतिक्रिया फर्कायो।";
 "voice_delete_in_progress" = "हटाउने प्रक्रिया पहिले नै चलिरहेको छ।";
+"courses_required_content_title" = "आवश्यक सामग्री";
+"courses_required_content_message" = "जारी राख्न परीक्षा वा सर्वेक्षण पूरा गर्नुहोस्।";
+"course_exam_incorrect" = "केही उत्तरहरू गलत छन्। फेरि प्रयास गर्नुहोस्।";

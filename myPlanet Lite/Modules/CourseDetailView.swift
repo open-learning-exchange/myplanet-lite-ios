@@ -11,6 +11,8 @@ struct CourseDetailView: View {
     @State private var currentIndex = 0
     @State private var selectedResource: CourseResource?
     @State private var selectedSurvey: EmbeddedCourseSurvey?
+    @State private var completedRequiredSteps = Set<Int>()
+    @State private var showRequiredContentAlert = false
 
     init(
         course: CourseDocument,
@@ -54,12 +56,20 @@ struct CourseDetailView: View {
                         ForEach(step.resources) { resource in resourceRow(resource) }
                         if let survey = step.survey {
                             embeddedButton(title: "courses_step_survey", icon: "ic_course_step_survey") {
-                                selectedSurvey = EmbeddedCourseSurvey(document: preparedSurvey(survey, isExam: false), isExam: false)
+                                selectedSurvey = EmbeddedCourseSurvey(
+                                    document: preparedSurvey(survey, isExam: false),
+                                    isExam: false,
+                                    stepIndex: currentIndex
+                                )
                             }
                         }
                         if let exam = step.exam {
                             embeddedButton(title: "courses_step_exam", icon: "ic_course_step_exam") {
-                                selectedSurvey = EmbeddedCourseSurvey(document: preparedSurvey(exam, isExam: true), isExam: true)
+                                selectedSurvey = EmbeddedCourseSurvey(
+                                    document: preparedSurvey(exam, isExam: true),
+                                    isExam: true,
+                                    stepIndex: currentIndex
+                                )
                             }
                         }
                     }.padding(22)
@@ -69,6 +79,10 @@ struct CourseDetailView: View {
                         .font(.body.weight(.medium)).disabled(currentIndex == 0).buttonStyle(.plain)
                     Spacer()
                     Button(currentIndex == course.steps.count - 1 ? "courses_finish" : "survey_response_next") {
+                        guard !hasPendingRequiredContent else {
+                            showRequiredContentAlert = true
+                            return
+                        }
                         Task {
                             let completedStep = currentIndex + 1
                             await onProgress(completedStep)
@@ -82,8 +96,12 @@ struct CourseDetailView: View {
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
         .presentationBackground(Color(uiColor: .systemBackground))
         .task {
-            if !course.steps.isEmpty { await onProgress(1) }
             if !isOffline { try? await client.recordVisit(course: course) }
+        }
+        .alert("courses_required_content_title", isPresented: $showRequiredContentAlert) {
+            Button("ok", role: .cancel) {}
+        } message: {
+            Text("courses_required_content_message")
         }
         .sheet(item: $selectedResource) { CourseResourceViewer(resource: $0, courseId: course.id, client: client, manifest: offlineManifest) }
         .fullScreenCover(item: $selectedSurvey) { item in
@@ -92,12 +110,21 @@ struct CourseDetailView: View {
                 shouldSavePendingOnly: isOffline, serverHost: client.session.baseURL,
                 authSessionCookie: client.session.sessionCookie,
                 selectedTeamId: client.session.teamId, selectedTeamName: "",
-                progressDraftKey: nil, onDraftSaved: {}
+                progressDraftKey: nil,
+                onDraftSaved: {}
             )
+            .submissionCompletionAction {
+                completedRequiredSteps.insert(item.stepIndex)
+            }
         }
     }
 
     private var step: CourseStep { course.steps[currentIndex] }
+    private var hasPendingRequiredContent: Bool {
+        let hasExam = !(step.exam?.questions.isEmpty ?? true)
+        let hasSurvey = !(step.survey?.questions.isEmpty ?? true)
+        return (hasExam || hasSurvey) && !completedRequiredSteps.contains(currentIndex)
+    }
 
     private func resourceRow(_ resource: CourseResource) -> some View {
         Button { selectedResource = resource } label: {
@@ -135,6 +162,7 @@ struct CourseDetailView: View {
             SurveyQuestion(
                 id: question.id, body: question.body, type: question.type,
                 choices: question.choices, correctChoice: question.correctChoice,
+                correctChoices: question.correctChoices,
                 hasOtherOption: question.hasOtherOption, scaleMax: question.scaleMax,
                 marks: question.marks, isExam: isExam,
                 isOptionalSurveyQuestion: question.isOptionalSurveyQuestion
@@ -155,5 +183,6 @@ struct CourseDetailView: View {
 private struct EmbeddedCourseSurvey: Identifiable {
     let document: SurveyDocument
     let isExam: Bool
-    var id: String { "\(document.id)|\(isExam)" }
+    let stepIndex: Int
+    var id: String { "\(document.id)|\(isExam)|\(stepIndex)" }
 }

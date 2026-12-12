@@ -22,6 +22,7 @@ extension SurveyQuestion {
             type: source.type,
             choices: mergedChoices,
             correctChoice: source.correctChoice,
+            correctChoices: source.correctChoices,
             hasOtherOption: source.hasOtherOption,
             scaleMax: source.scaleMax,
             marks: source.marks,
