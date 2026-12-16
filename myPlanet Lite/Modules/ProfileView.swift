@@ -45,6 +45,16 @@ struct ProfileView: View {
         }
     }
 
+    /// Planet may store "Female", "female" or the translated word; anything else stays unselected, as on Android.
+    private static func normalizedGender(_ stored: String) -> String {
+        let value = stored.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        for option in ["female", "male", "other"] {
+            let translated = NSLocalizedString("profile_gender_\(option)", comment: "").lowercased()
+            if value == option || value == translated { return option }
+        }
+        return ""
+    }
+
     private var form: some View {
         Form {
             Section("profile_account") {
@@ -61,10 +71,25 @@ struct ProfileView: View {
                 TextField("profile_first_name", text: $firstName)
                 TextField("profile_middle_name", text: $middleName)
                 TextField("profile_last_name", text: $lastName)
-                Picker("profile_gender", selection: $gender) {
-                    Text("profile_gender_female").tag("female")
-                    Text("profile_gender_male").tag("male")
+                // Always-visible choices, like Android's radio buttons (Female, Male, Other).
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("profile_gender").font(.subheadline.bold())
+                    ForEach([("female", "profile_gender_female"), ("male", "profile_gender_male"),
+                             ("other", "profile_gender_other")], id: \.0) { value, key in
+                        Button { gender = value } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: gender == value ? "largecircle.fill.circle" : "circle")
+                                    .foregroundColor(gender == value ? Color("button_primary") : .gray)
+                                Text(LocalizedStringKey(key)).foregroundColor(.primary)
+                                Spacer()
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(gender == value ? .isSelected : [])
+                    }
                 }
+                .padding(.vertical, 4)
                 DatePicker("profile_birth_date", selection: $birthDate, in: ...Date(), displayedComponents: .date)
                     .onChange(of: birthDate) { _, _ in hasBirthDate = true }
             }
@@ -143,7 +168,7 @@ struct ProfileView: View {
     @MainActor private func apply(_ value: ProfileDocument, avatar: Data?) {
         document = value; avatarData = avatar
         firstName = value[string: "firstName"]; middleName = value[string: "middleName"]; lastName = value[string: "lastName"]
-        email = value[string: "email"]; phone = value[string: "phoneNumber"]; gender = value[string: "gender"].isEmpty ? "female" : value[string: "gender"]
+        email = value[string: "email"]; phone = value[string: "phoneNumber"]; gender = Self.normalizedGender(value[string: "gender"])
         language = languageCode(value[string: "language"]); level = canonicalLevel(value[string: "level"])
         if let date = ProfileBirthDateCodec.date(from: value[string: "birthDate"]) {
             birthDate = date

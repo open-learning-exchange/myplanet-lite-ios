@@ -531,6 +531,7 @@
 "profile_gender" = "الجنس";
 "profile_gender_female" = "أنثى";
 "profile_gender_male" = "ذكر";
+"profile_gender_other" = "آخر";
 "profile_birth_date" = "تاريخ الميلاد";
 "profile_contact" = "معلومات الاتصال";
 "profile_email" = "البريد الإلكتروني";

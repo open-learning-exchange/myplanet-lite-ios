@@ -531,6 +531,7 @@
 "profile_gender" = "Jinsi";
 "profile_gender_female" = "Dheddig";
 "profile_gender_male" = "Lab";
+"profile_gender_other" = "Kale";
 "profile_birth_date" = "Taariikhda dhalashada";
 "profile_contact" = "Macluumaadka xiriirka";
 "profile_email" = "Iimayl";

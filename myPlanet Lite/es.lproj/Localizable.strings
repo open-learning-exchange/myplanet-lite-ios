@@ -278,6 +278,7 @@
 "profile_gender" = "Género";
 "profile_gender_female" = "Femenino";
 "profile_gender_male" = "Masculino";
+"profile_gender_other" = "Otro";
 "profile_birth_date" = "Fecha de nacimiento";
 "profile_contact" = "Información de contacto";
 "profile_email" = "Correo electrónico";

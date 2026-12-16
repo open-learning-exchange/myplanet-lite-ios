@@ -531,6 +531,7 @@
 "profile_gender" = "लिङ्ग";
 "profile_gender_female" = "महिला";
 "profile_gender_male" = "पुरुष";
+"profile_gender_other" = "अन्य";
 "profile_birth_date" = "जन्म मिति";
 "profile_contact" = "सम्पर्क जानकारी";
 "profile_email" = "इमेल";
