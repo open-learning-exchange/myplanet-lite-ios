@@ -521,6 +521,8 @@
 "survey_response_translated_notice" = "Sahankan waxaa lagu turjumay AI.";
 "survey_translating" = "Sahanka waa la turjumayaa…";
 "survey_translation_failed" = "Sahanka lama turjumi karin. Wuxuu ku furmi doonaa luqaddiisii asalka ahayd.";
+"survey_language_label" = "Luqadda sahanka";
+"survey_language_original" = "Asalka";
 "survey_response_untitled" = "Sahan aan cinwaan lahayn";
 "survey_response_other_required" = "Sheeg doorashada kale.";
 "profile_title" = "Astaan";

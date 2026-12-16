@@ -97,6 +97,30 @@ extension SurveysDashboardView {
         }
         return bundle.localizedString(forKey: key, value: key, table: nil)
     }
+    static let surveyLanguageCodes = ["en", "es", "fr", "pt", "ar", "so", "ne", "hi"]
+
+    /// The original survey plus every language it was translated to on this device (and the one
+    /// just opened), for the language picker on the survey's first screen.
+    func surveyLanguageOptions(opened: SurveyDocument, original: SurveyDocument) -> [SurveyLanguageOption] {
+        let names = Locale(identifier: appLanguage)
+        func label(_ code: String) -> String {
+            (names.localizedString(forLanguageCode: code) ?? code).capitalized(with: names)
+        }
+        var originalLabel = localizedSurveyText("survey_language_original")
+        if let code = original.languageCode, !code.isEmpty {
+            originalLabel += " (\(label(code)))"
+        }
+        var options = [SurveyLanguageOption(id: "original", label: originalLabel, survey: original)]
+        for code in Self.surveyLanguageCodes where code != original.languageCode?.lowercased() {
+            if opened.wasTranslatedWithAI && opened.languageCode == code {
+                options.append(SurveyLanguageOption(id: code, label: label(code), survey: opened))
+            } else if let cached = cachedTranslation(for: original, language: code) {
+                options.append(SurveyLanguageOption(id: code, label: label(code), survey: cached.mergingSurveyStructure(from: original)))
+            }
+        }
+        return options
+    }
+
     var canTranslateSurveys: Bool {
         surveyTranslationsEnabled && aiConsentAccepted && !(openAIKey ?? "").isEmpty
     }
@@ -247,8 +271,8 @@ extension SurveysDashboardView {
         }
         return model
     }
-    func cachedTranslation(for survey: SurveyDocument) -> SurveyDocument? {
-        guard let data = UserDefaults.standard.data(forKey: translationCacheKey(for: survey)) else {
+    func cachedTranslation(for survey: SurveyDocument, language: String? = nil) -> SurveyDocument? {
+        guard let data = UserDefaults.standard.data(forKey: translationCacheKey(for: survey, language: language)) else {
             return nil
         }
         return try? JSONDecoder().decode(SurveyDocument.self, from: data)
@@ -257,7 +281,8 @@ extension SurveysDashboardView {
         guard let data = try? JSONEncoder().encode(translatedSurvey) else { return }
         UserDefaults.standard.set(data, forKey: translationCacheKey(for: originalSurvey))
     }
-    func translationCacheKey(for survey: SurveyDocument) -> String {
+    func translationCacheKey(for survey: SurveyDocument, language: String? = nil) -> String {
+        let appLanguage = language ?? self.appLanguage
         let revisionKey = survey.rev ?? survey.createdDate ?? "unversioned"
         // v2: earlier builds cached failed translations (the original text marked as translated).
         return "survey_translation.v2.\(appLanguage).\(survey.id).\(revisionKey)"

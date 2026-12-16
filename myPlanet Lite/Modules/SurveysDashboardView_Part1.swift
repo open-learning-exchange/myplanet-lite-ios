@@ -195,13 +195,14 @@ extension SurveysDashboardView {
                                                 surveyTranslationFailed = false
                                                 let displaySurvey = await translatedSurveyForOpening(item.survey, original: item.submissionSurvey)
                                                 translatingSurveyID = nil
-                                                let selection = SurveyResponseSelection(
+                                                var selection = SurveyResponseSelection(
                                                     displaySurvey: displaySurvey,
                                                     submissionSurvey: item.submissionSurvey,
                                                     isDownloaded: item.isDownloaded,
                                                     sourceServerHost: item.sourceServerHost,
                                                     progressDraftKey: draftKey
                                                 )
+                                                selection.languageOptions = surveyLanguageOptions(opened: displaySurvey, original: item.submissionSurvey)
                                                 if surveyTranslationFailed {
                                                     surveyOpeningAfterNotice = selection
                                                 } else {
@@ -274,6 +275,7 @@ extension SurveysDashboardView {
         .fullScreenCover(item: $selectedSurveyForResponse) { survey in
             SurveyResponseIntroView(
                 survey: survey.displaySurvey,
+                languageOptions: survey.languageOptions,
                 submissionSurvey: survey.submissionSurvey,
                 shouldSavePendingOnly: isOffline,
                 serverHost: survey.sourceServerHost,

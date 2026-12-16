@@ -255,6 +255,8 @@
 "survey_response_translated_notice" = "This survey was translated with AI.";
 "survey_translating" = "Translating survey…";
 "survey_translation_failed" = "The survey couldn't be translated. It will open in its original language.";
+"survey_language_label" = "Survey language";
+"survey_language_original" = "Original";
 "survey_response_untitled" = "Untitled survey";
 "survey_response_other_required" = "Specify the other option.";
 "voices_edit_title" = "Edit voice";

@@ -275,11 +275,11 @@ extension SurveyResponseIntroView {
     }
 
     func showFirstIncorrectExamAnswer(_ answers: [SurveyAnswerPayload]) {
-        guard let index = answers.firstIndex(where: { !$0.passed }), survey.questions.indices.contains(index) else {
+        guard let index = answers.firstIndex(where: { !$0.passed }), displayedSurvey.questions.indices.contains(index) else {
             return
         }
         currentStep = firstQuestionStep + index
-        questionValidationErrors[answerKey(for: survey.questions[index], index: index)] = "course_exam_incorrect"
+        questionValidationErrors[answerKey(for: displayedSurvey.questions[index], index: index)] = "course_exam_incorrect"
     }
 
     var submissionStatus: String {
@@ -328,10 +328,10 @@ extension SurveyResponseIntroView {
             return "question:\(index)"
         }
         let currentIndex = currentStep - firstQuestionStep
-        if survey.questions.indices.contains(currentIndex) {
+        if displayedSurvey.questions.indices.contains(currentIndex) {
             return "question:\(currentIndex)"
         }
-        if let locatedIndex = survey.questions.firstIndex(where: {
+        if let locatedIndex = displayedSurvey.questions.firstIndex(where: {
             $0.id == question.id && $0.body == question.body && $0.normalizedType == question.normalizedType
         }) {
             return "question:\(locatedIndex)"
@@ -345,7 +345,7 @@ extension SurveyResponseIntroView {
         if let index {
             return submissionQuestion(at: index)
         }
-        guard let locatedIndex = survey.questions.firstIndex(where: { $0.storageKey == question.storageKey }) else {
+        guard let locatedIndex = displayedSurvey.questions.firstIndex(where: { $0.storageKey == question.storageKey }) else {
             return nil
         }
         return submissionQuestion(at: locatedIndex)

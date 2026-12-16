@@ -255,6 +255,8 @@
 "survey_response_translated_notice" = "Esta encuesta fue traducida con IA.";
 "survey_translating" = "Traduciendo encuesta…";
 "survey_translation_failed" = "No se pudo traducir la encuesta. Se abrirá en su idioma original.";
+"survey_language_label" = "Idioma de la encuesta";
+"survey_language_original" = "Original";
 "survey_response_untitled" = "Encuesta sin título";
 "survey_response_other_required" = "Especifica la otra opción.";
 "voices_edit_title" = "Editar voz";

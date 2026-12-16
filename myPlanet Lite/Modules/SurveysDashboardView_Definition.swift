@@ -55,6 +55,7 @@ struct SurveysDashboardView: View {
         let isDownloaded: Bool
         let sourceServerHost: String
         let progressDraftKey: String?
+        var languageOptions: [SurveyLanguageOption] = []
 
         init(
             displaySurvey: SurveyDocument,

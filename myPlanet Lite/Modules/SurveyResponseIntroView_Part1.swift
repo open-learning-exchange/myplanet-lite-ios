@@ -6,7 +6,7 @@ import Combine
 
 extension SurveyResponseIntroView {
     var totalSteps: Int {
-        max(survey.questions.count + 1 + (includeAdditionalDetails ? 4 : 0), 1)
+        max(displayedSurvey.questions.count + 1 + (includeAdditionalDetails ? 4 : 0), 1)
     }
     var additionalDetailsSteps: Int {
         includeAdditionalDetails ? 4 : 0
@@ -102,15 +102,43 @@ extension SurveyResponseIntroView {
         .padding(.bottom, 6)
         .background(Color(white: 0.96))
     }
+    /// Only changes what is shown; the answers are saved against the original survey.
+    var surveyLanguagePicker: some View {
+        HStack {
+            Text(localizedText("survey_language_label"))
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(.black)
+            Spacer()
+            Picker(localizedText("survey_language_label"), selection: Binding(
+                get: { selectedSurveyLanguageID ?? currentSurveyLanguageID },
+                set: { selectedSurveyLanguageID = $0 }
+            )) {
+                ForEach(languageOptions) { option in
+                    Text(option.label).tag(option.id)
+                }
+            }
+            .pickerStyle(.menu)
+            .tint(Color("button_primary"))
+        }
+        .padding(.vertical, 4)
+    }
+
+    /// The option matching the survey as it was opened.
+    var currentSurveyLanguageID: String {
+        guard survey.wasTranslatedWithAI, let code = survey.languageCode,
+              languageOptions.contains(where: { $0.id == code }) else { return "original" }
+        return code
+    }
+
     var surveyIntro: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(survey.name.isEmpty ? localizedText("survey_response_untitled") : survey.name)
+            Text(displayedSurvey.name.isEmpty ? localizedText("survey_response_untitled") : displayedSurvey.name)
                 .font(.system(size: 28, weight: .bold))
                 .foregroundColor(.black)
                 .fixedSize(horizontal: false, vertical: true)
 
             if currentStep == 1,
-               let description = survey.description?.trimmingCharacters(in: .whitespacesAndNewlines),
+               let description = displayedSurvey.description?.trimmingCharacters(in: .whitespacesAndNewlines),
                !description.isEmpty {
                 MarkdownPreservingLineBreaksText(
                     text: description,
@@ -119,7 +147,11 @@ extension SurveyResponseIntroView {
                 )
             }
 
-            if survey.wasTranslatedWithAI {
+            if currentStep == 1, languageOptions.count > 1 {
+                surveyLanguagePicker
+            }
+
+            if displayedSurvey.wasTranslatedWithAI {
                 Text(localizedText("survey_response_translated_notice"))
                     .font(.system(size: 16))
                     .foregroundColor(.black)

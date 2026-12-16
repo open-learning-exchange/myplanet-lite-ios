@@ -237,8 +237,8 @@ extension SurveyResponseIntroView {
     }
     var questionForCurrentStep: SurveyQuestion? {
         let index = currentStep - firstQuestionStep
-        guard survey.questions.indices.contains(index) else { return nil }
-        return survey.questions[index]
+        guard displayedSurvey.questions.indices.contains(index) else { return nil }
+        return displayedSurvey.questions[index]
     }
     func binding(for key: String, in dictionary: Binding<[String: String]>) -> Binding<String> {
         Binding(
@@ -311,7 +311,7 @@ extension SurveyResponseIntroView {
         return true
     }
     func validateAllRequiredQuestions() -> Bool {
-        for (index, question) in survey.questions.enumerated() {
+        for (index, question) in displayedSurvey.questions.enumerated() {
             if !validateQuestionAnswer(question, index: index) {
                 currentStep = firstQuestionStep + index
                 return false
@@ -320,7 +320,7 @@ extension SurveyResponseIntroView {
         return true
     }
     func step(for question: SurveyQuestion) -> Int {
-        guard let index = survey.questions.firstIndex(where: { $0.storageKey == question.storageKey }) else {
+        guard let index = displayedSurvey.questions.firstIndex(where: { $0.storageKey == question.storageKey }) else {
             return currentStep
         }
         return firstQuestionStep + index
@@ -334,7 +334,7 @@ extension SurveyResponseIntroView {
         guard validateAllRequiredQuestions() else { return }
 
         isSubmitting = true
-        let answerPayloads = survey.questions.enumerated().map { index, question in
+        let answerPayloads = displayedSurvey.questions.enumerated().map { index, question in
             surveyAnswerPayload(for: question, submissionQuestion: submissionQuestion(at: index), index: index)
         }
         if submissionSurvey.isExam {
@@ -364,9 +364,9 @@ extension SurveyResponseIntroView {
         isSubmitting = false
 
         if didSubmit {
-            SurveyResponseDraftStore.remove(surveyId: survey.id, teamId: selectedTeamId)
+            SurveyResponseDraftStore.remove(surveyId: displayedSurvey.id, teamId: selectedTeamId)
             discardProgressDraft()
-            SurveyLocalStatusStore.set(.completed, username: submissionUsername, surveyId: survey.id)
+            SurveyLocalStatusStore.set(.completed, username: submissionUsername, surveyId: displayedSurvey.id)
             onDraftSaved()
             onSubmissionCompleted()
             draftSavedMessageKey = "survey_response_submitted"
@@ -463,7 +463,7 @@ extension SurveyResponseIntroView {
     }
     func submitPublicSurvey(answers: [SurveyAnswerPayload]) async -> Bool {
         let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
-        guard let url = URL(string: "\(baseHost)api/public/surveys/\(selectedTeamId)/\(survey.id)/submissions") else { return false }
+        guard let url = URL(string: "\(baseHost)api/public/surveys/\(selectedTeamId)/\(displayedSurvey.id)/submissions") else { return false }
         let questionTypes = submissionSurvey.questions.map(\.normalizedType)
         let payload: [String: Any]
         let bodyData: Data
