@@ -121,20 +121,29 @@ extension SurveysDashboardView {
         if let cachedSurvey = cachedTranslation(for: original) {
             return cachedSurvey.mergingSurveyStructure(from: original)
         }
-        let translated = await translateSurvey(original, apiKey: openAIKey).mergingSurveyStructure(from: original)
+        guard let translated = await translateSurvey(original, apiKey: openAIKey)?.mergingSurveyStructure(from: original) else {
+            surveyTranslationFailed = true
+            return displaySurvey
+        }
         saveCachedTranslation(translated, for: original)
         return translated
     }
-    func translateSurvey(_ survey: SurveyDocument, apiKey: String) async -> SurveyDocument {
+    /// The survey in the app language, or nil if any text could not be translated (no key,
+    /// network or API error). A failed translation is never shown as translated nor cached.
+    func translateSurvey(_ survey: SurveyDocument, apiKey: String) async -> SurveyDocument? {
         async let name = translateText(survey.name, apiKey: apiKey)
         async let description = translateOptionalText(survey.description, apiKey: apiKey)
-        let translatedQuestions = await translateQuestions(survey.questions, apiKey: apiKey)
+        guard let translatedQuestions = await translateQuestions(survey.questions, apiKey: apiKey),
+              let translatedName = await name,
+              let translatedDescription = await description else {
+            return nil
+        }
 
-        return await SurveyDocument(
+        return SurveyDocument(
             id: survey.id,
             rev: survey.rev,
-            name: name,
-            description: description,
+            name: translatedName,
+            description: translatedDescription.text,
             teamId: survey.teamId,
             sourceSurveyId: survey.sourceSurveyId,
             courseId: survey.courseId,
@@ -146,17 +155,14 @@ extension SurveysDashboardView {
             wasTranslatedWithAI: true
         )
     }
-    func translateQuestions(_ questions: [SurveyQuestion], apiKey: String) async -> [SurveyQuestion] {
+    func translateQuestions(_ questions: [SurveyQuestion], apiKey: String) async -> [SurveyQuestion]? {
         var translated: [SurveyQuestion] = []
         for question in questions {
-            let body = await translateText(question.body, apiKey: apiKey)
+            guard let body = await translateText(question.body, apiKey: apiKey) else { return nil }
             var choices: [SurveyQuestionChoice] = []
             for choice in question.choices {
-                choices.append(SurveyQuestionChoice(
-                    id: choice.id,
-                    text: await translateText(choice.text, apiKey: apiKey),
-                    isOther: choice.isOther
-                ))
+                guard let text = await translateText(choice.text, apiKey: apiKey) else { return nil }
+                choices.append(SurveyQuestionChoice(id: choice.id, text: text, isOther: choice.isOther))
             }
             translated.append(SurveyQuestion(
                 id: question.id,
@@ -173,19 +179,27 @@ extension SurveysDashboardView {
         }
         return translated
     }
-    func translateOptionalText(_ text: String?, apiKey: String) async -> String? {
-        guard let text else { return nil }
-        return await translateText(text, apiKey: apiKey)
+    /// Wraps the optional description so "no description" and "failed" can be told apart.
+    struct OptionalTranslation { let text: String? }
+
+    func translateOptionalText(_ text: String?, apiKey: String) async -> OptionalTranslation? {
+        guard let text else { return OptionalTranslation(text: nil) }
+        guard let translated = await translateText(text, apiKey: apiKey) else { return nil }
+        return OptionalTranslation(text: translated)
     }
-    func translateText(_ text: String, apiKey: String) async -> String {
+    /// The translated text, or nil when the request failed.
+    func translateText(_ text: String, apiKey: String) async -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return text }
-        guard let url = URL(string: "https://api.openai.com/v1/chat/completions") else { return text }
+        guard let url = URL(string: "https://api.openai.com/v1/chat/completions") else { return nil }
+        // The language's English name ("Spanish"), clearer for the model than the code ("es").
+        let languageName = Locale(identifier: "en").localizedString(forLanguageCode: appLanguage) ?? appLanguage
 
         let prompt = """
-        Translate the following survey text to \(appLanguage).
+        Translate the following survey text to \(languageName).
+        Keep any Markdown formatting exactly as it is.
         Preserve the original meaning, especially for yes/no style answers and negations.
-        Respond with only the translated text and nothing else. If the text is already in \(appLanguage), return it unchanged.
+        Respond with only the translated text and nothing else. If the text is already in \(languageName), return it unchanged.
         """
         let payload = OpenAIChatCompletionRequest(
             model: openAIModel,
@@ -208,11 +222,13 @@ extension SurveysDashboardView {
                   (200...299).contains(httpResponse.statusCode),
                   let content = try JSONDecoder().decode(OpenAIChatCompletionResponse.self, from: data).choices.first?.message.content,
                   !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                return text
+                appLog("[Surveys] translation failed: HTTP \((response as? HTTPURLResponse)?.statusCode ?? -1) model=\(openAIModel)")
+                return nil
             }
             return content.trimmingCharacters(in: .whitespacesAndNewlines)
         } catch {
-            return text
+            appLog("[Surveys] translation failed: \(error.localizedDescription)")
+            return nil
         }
     }
     var openAIKey: String? {
@@ -243,6 +259,7 @@ extension SurveysDashboardView {
     }
     func translationCacheKey(for survey: SurveyDocument) -> String {
         let revisionKey = survey.rev ?? survey.createdDate ?? "unversioned"
-        return "survey_translation.\(appLanguage).\(survey.id).\(revisionKey)"
+        // v2: earlier builds cached failed translations (the original text marked as translated).
+        return "survey_translation.v2.\(appLanguage).\(survey.id).\(revisionKey)"
     }
 }

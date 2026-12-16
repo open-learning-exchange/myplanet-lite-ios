@@ -520,6 +520,7 @@
 "survey_response_text_answer" = "अपना उत्तर लिखें";
 "survey_response_translated_notice" = "इस सर्वे का अनुवाद AI से किया गया है।";
 "survey_translating" = "सर्वेक्षण का अनुवाद हो रहा है…";
+"survey_translation_failed" = "सर्वेक्षण का अनुवाद नहीं हो सका। यह अपनी मूल भाषा में खुलेगा।";
 "survey_response_untitled" = "बिना शीर्षक का सर्वे";
 "survey_response_other_required" = "अन्य विकल्प बताएँ।";
 "profile_title" = "प्रोफ़ाइल";

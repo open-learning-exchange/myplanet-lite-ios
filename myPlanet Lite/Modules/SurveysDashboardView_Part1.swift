@@ -192,15 +192,21 @@ extension SurveysDashboardView {
                                             Task {
                                                 // Translation happens only now, on entering the survey.
                                                 translatingSurveyID = item.id
+                                                surveyTranslationFailed = false
                                                 let displaySurvey = await translatedSurveyForOpening(item.survey, original: item.submissionSurvey)
                                                 translatingSurveyID = nil
-                                                selectedSurveyForResponse = SurveyResponseSelection(
+                                                let selection = SurveyResponseSelection(
                                                     displaySurvey: displaySurvey,
                                                     submissionSurvey: item.submissionSurvey,
                                                     isDownloaded: item.isDownloaded,
                                                     sourceServerHost: item.sourceServerHost,
                                                     progressDraftKey: draftKey
                                                 )
+                                                if surveyTranslationFailed {
+                                                    surveyOpeningAfterNotice = selection
+                                                } else {
+                                                    selectedSurveyForResponse = selection
+                                                }
                                             }
                                         }
                                     }
@@ -257,6 +263,12 @@ extension SurveysDashboardView {
                     .background(Color.white)
                     .cornerRadius(12)
                 }
+            }
+        }
+        .alert(localizedSurveyText("survey_translation_failed"), isPresented: $surveyTranslationFailed) {
+            Button("OK") {
+                selectedSurveyForResponse = surveyOpeningAfterNotice
+                surveyOpeningAfterNotice = nil
             }
         }
         .fullScreenCover(item: $selectedSurveyForResponse) { survey in

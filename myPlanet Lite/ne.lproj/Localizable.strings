@@ -520,6 +520,7 @@
 "survey_response_text_answer" = "आफ्नो उत्तर लेख्नुहोस्";
 "survey_response_translated_notice" = "यो सर्वेक्षण AI द्वारा अनुवाद गरिएको हो।";
 "survey_translating" = "सर्वेक्षण अनुवाद हुँदैछ…";
+"survey_translation_failed" = "सर्वेक्षण अनुवाद गर्न सकिएन। यो मूल भाषामा खुल्नेछ।";
 "survey_response_untitled" = "शीर्षक नभएको सर्वेक्षण";
 "survey_response_other_required" = "अन्य विकल्प खुलाउनुहोस्।";
 "profile_title" = "प्रोफाइल";

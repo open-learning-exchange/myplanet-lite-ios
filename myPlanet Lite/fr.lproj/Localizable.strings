@@ -520,6 +520,7 @@
 "survey_response_text_answer" = "Écrivez votre réponse";
 "survey_response_translated_notice" = "Cette enquête a été traduite par IA.";
 "survey_translating" = "Traduction de l'enquête…";
+"survey_translation_failed" = "L'enquête n'a pas pu être traduite. Elle s'ouvrira dans sa langue d'origine.";
 "survey_response_untitled" = "Enquête sans titre";
 "survey_response_other_required" = "Précisez l'autre option.";
 "profile_title" = "Profil";

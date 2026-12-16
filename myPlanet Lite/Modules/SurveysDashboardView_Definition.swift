@@ -98,5 +98,8 @@ struct SurveysDashboardView: View {
     @State var isLoading = false
     /// The survey being translated with AI before it opens.
     @State var translatingSurveyID: String?
+    @State var surveyTranslationFailed = false
+    /// Opens after the "could not translate" notice is closed.
+    @State var surveyOpeningAfterNotice: SurveyResponseSelection?
     @State var errorMessage: String?
 }
