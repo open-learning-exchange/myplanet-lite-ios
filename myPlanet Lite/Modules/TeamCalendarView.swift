@@ -38,7 +38,6 @@ struct TeamCalendarView: View {
                         // Like Android, days with events show a dot under the number.
                         EventMarkedCalendar(selectedDay: $selectedDay, events: events,
                                             tint: UIColor(named: "button_primary") ?? .tintColor)
-                            .accessibilityLabel(Text(LocalizedStringKey("calendar_choose_date")))
                         HStack {
                             Text(LocalizedStringKey("calendar_events")).font(.headline)
                             Spacer()
@@ -515,82 +514,114 @@ struct TeamEventEditorView: View {
     }
 }
 
-/// Month calendar that marks the days with events with a dot under the number, as Android does.
-/// SwiftUI's graphical DatePicker can't mark days, so this wraps UICalendarView.
-struct EventMarkedCalendar: UIViewRepresentable {
+/// Compact month calendar that marks the days with events with a small dot under the number,
+/// drawn like Android's: a 7-column grid of 38 pt circles, leading and trailing days dimmed.
+/// (UICalendarView spaced the rows too far apart and its smallest dot was still large.)
+struct EventMarkedCalendar: View {
     @Binding var selectedDay: Date
     let events: [TeamMeetup]
     let tint: UIColor
+    @State private var visibleMonth: Date
 
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeUIView(context: Context) -> UICalendarView {
-        let view = UICalendarView()
-        view.calendar = Calendar.current
-        view.locale = Locale.current
-        view.tintColor = tint
-        view.delegate = context.coordinator
-        let selection = UICalendarSelectionSingleDate(delegate: context.coordinator)
-        selection.selectedDate = Self.components(selectedDay)
-        view.selectionBehavior = selection
-        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        context.coordinator.eventKeys = Self.keys(events)
-        return view
+    init(selectedDay: Binding<Date>, events: [TeamMeetup], tint: UIColor) {
+        _selectedDay = selectedDay
+        self.events = events
+        self.tint = tint
+        _visibleMonth = State(initialValue: Self.monthStart(of: selectedDay.wrappedValue))
     }
 
-    func updateUIView(_ view: UICalendarView, context: Context) {
-        let coordinator = context.coordinator
-        coordinator.parent = self
-        let keys = Self.keys(events)
-        if keys != coordinator.eventKeys {
-            coordinator.eventKeys = keys
-            view.reloadDecorations(forDateComponents: Self.visibleDays(of: view), animated: true)
+    private var calendar: Calendar { .current }
+    private var accent: Color { Color(uiColor: tint) }
+
+    var body: some View {
+        let days = gridDays
+        let marked = Set(days.filter { day in events.contains { $0.occurs(on: day) } })
+        VStack(spacing: 6) {
+            HStack {
+                Text(visibleMonth.formatted(.dateTime.month(.wide).year()))
+                    .font(.headline)
+                Spacer()
+                Button { shiftMonth(-1) } label: { Image(systemName: "chevron.left") }
+                    .padding(.trailing, 20)
+                Button { shiftMonth(1) } label: { Image(systemName: "chevron.right") }
+            }
+            .tint(accent)
+            .padding(.horizontal, 4)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 2) {
+                ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
+                    Text(symbol).font(.caption).foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 20)
+                        .accessibilityHidden(true)
+                }
+                ForEach(days, id: \.self) { day in
+                    dayCell(day, hasEvents: marked.contains(day))
+                }
+            }
         }
-        if let selection = view.selectionBehavior as? UICalendarSelectionSingleDate {
-            let current = selection.selectedDate.flatMap { Calendar.current.date(from: $0) }
-            if current.map({ !Calendar.current.isDate($0, inSameDayAs: selectedDay) }) ?? true {
-                selection.setSelected(Self.components(selectedDay), animated: false)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 30).onEnded { value in
+            guard abs(value.translation.width) > abs(value.translation.height) else { return }
+            shiftMonth(value.translation.width < 0 ? 1 : -1)
+        })
+        .onChange(of: selectedDay) { _, newDay in
+            if !calendar.isDate(newDay, equalTo: visibleMonth, toGranularity: .month) {
+                visibleMonth = Self.monthStart(of: newDay)
             }
         }
     }
 
-    private static func components(_ date: Date) -> DateComponents {
-        Calendar.current.dateComponents([.year, .month, .day], from: date)
+    private func dayCell(_ day: Date, hasEvents: Bool) -> some View {
+        let isSelected = calendar.isDate(day, inSameDayAs: selectedDay)
+        let isToday = calendar.isDateInToday(day)
+        let inMonth = calendar.isDate(day, equalTo: visibleMonth, toGranularity: .month)
+        return Button {
+            selectedDay = calendar.startOfDay(for: day)
+        } label: {
+            VStack(spacing: 1) {
+                Text("\(calendar.component(.day, from: day))")
+                    .font(.system(size: 16, weight: isSelected || isToday ? .bold : .regular))
+                Circle()
+                    .fill(isSelected ? Color.white : accent)
+                    .frame(width: 4, height: 4)
+                    .opacity(hasEvents ? 1 : 0)
+            }
+            .foregroundColor(isSelected ? .white : (isToday ? accent : .primary))
+            .frame(width: 38, height: 38)
+            .background(Circle().fill(isSelected ? accent : Color.clear))
+            .overlay(Circle().stroke(isToday && !isSelected ? accent : Color.clear, lineWidth: 1))
+            .opacity(inMonth || isSelected ? 1 : 0.4)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(day.formatted(date: .complete, time: .omitted)))
+        .accessibilityValue(Text(hasEvents ? LocalizedStringKey("calendar_events") : ""))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private static func keys(_ events: [TeamMeetup]) -> [String] {
-        events.map { "\($0.id)|\($0.revision)" }.sorted()
+    /// Six weeks starting on the locale's first weekday, like Android's month grid.
+    private var gridDays: [Date] {
+        let weekday = calendar.component(.weekday, from: visibleMonth)
+        let lead = (weekday - calendar.firstWeekday + 7) % 7
+        guard let start = calendar.date(byAdding: .day, value: -lead, to: visibleMonth) else { return [] }
+        return (0..<42).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+            .map { calendar.startOfDay(for: $0) }
     }
 
-    /// The days of the month on screen, plus a week on each side for the leading and trailing days.
-    private static func visibleDays(of view: UICalendarView) -> [DateComponents] {
+    private var weekdaySymbols: [String] {
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        let first = calendar.firstWeekday - 1
+        return Array(symbols[first...] + symbols[..<first])
+    }
+
+    private func shiftMonth(_ months: Int) {
+        if let month = calendar.date(byAdding: .month, value: months, to: visibleMonth) {
+            withAnimation(.easeInOut(duration: 0.2)) { visibleMonth = month }
+        }
+    }
+
+    private static func monthStart(of date: Date) -> Date {
         let calendar = Calendar.current
-        var month = view.visibleDateComponents
-        month.day = 1
-        guard let first = calendar.date(from: month),
-              let start = calendar.date(byAdding: .day, value: -7, to: first) else { return [] }
-        return (0..<45).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }.map(components)
-    }
-
-    final class Coordinator: NSObject, UICalendarViewDelegate, UICalendarSelectionSingleDateDelegate {
-        var parent: EventMarkedCalendar
-        var eventKeys: [String] = []
-
-        init(_ parent: EventMarkedCalendar) { self.parent = parent }
-
-        func calendarView(_ calendarView: UICalendarView, decorationFor dateComponents: DateComponents) -> UICalendarView.Decoration? {
-            var parts = dateComponents
-            parts.calendar = nil
-            guard let day = Calendar.current.date(from: parts),
-                  parent.events.contains(where: { $0.occurs(on: day) }) else { return nil }
-            return .default(color: parent.tint, size: .medium)
-        }
-
-        func dateSelection(_ selection: UICalendarSelectionSingleDate, didSelectDate dateComponents: DateComponents?) {
-            guard var parts = dateComponents else { return }
-            parts.calendar = nil
-            guard let day = Calendar.current.date(from: parts) else { return }
-            parent.selectedDay = Calendar.current.startOfDay(for: day)
-        }
+        return calendar.date(from: calendar.dateComponents([.year, .month], from: date)) ?? date
     }
 }
