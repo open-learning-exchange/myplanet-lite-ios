@@ -6,7 +6,7 @@ extension SurveyResponseIntroView {
     func questionValidationMessage(for key: String) -> some View {
         if let messageKey = questionValidationErrors[key] {
             Text(localizedText(messageKey))
-                .font(.system(size: 14, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundColor(.red)
         }
     }
@@ -55,7 +55,7 @@ extension SurveyResponseIntroView {
             questionValidationErrors[key] = nil
         } label: {
             Text("\(rating)")
-                .font(.system(size: 24, weight: isSelected ? .semibold : .regular))
+                .font(.system(size: 16, weight: isSelected ? .semibold : .regular))
                 .foregroundColor(.black)
                 .frame(maxWidth: .infinity)
                 .frame(height: 68)
@@ -99,7 +99,7 @@ extension SurveyResponseIntroView {
     func underlinedRawTextField(_ placeholder: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             TextField(placeholder, text: text)
-                .font(.system(size: 24))
+                .font(.system(size: 16))
                 .foregroundColor(.black)
 
             Rectangle()
@@ -110,7 +110,7 @@ extension SurveyResponseIntroView {
     func underlinedTextField(_ key: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             TextField(localizedText(key), text: text)
-                .font(.system(size: 24))
+                .font(.system(size: 16))
                 .foregroundColor(.black)
                 .textInputAutocapitalization(.words)
 
@@ -125,11 +125,11 @@ extension SurveyResponseIntroView {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: selectedGender == gender ? "largecircle.fill.circle" : "circle")
-                    .font(.system(size: 27))
+                    .font(.system(size: 20))
                     .foregroundColor(selectedGender == gender ? Color("button_primary") : Color.black.opacity(0.72))
 
                 Text(localizedText(gender.title))
-                    .font(.system(size: 19))
+                    .font(.system(size: 15))
                     .foregroundColor(.black)
             }
         }
@@ -141,7 +141,7 @@ extension SurveyResponseIntroView {
                 moveToPreviousStep()
             } label: {
                 Text(localizedText("survey_response_previous"))
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundColor(currentStep == 1 ? .gray : .white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 56)
@@ -163,7 +163,7 @@ extension SurveyResponseIntroView {
                             .tint(.white)
                     } else {
                         Text(localizedText(isLastStep ? "survey_response_submit" : "survey_response_next"))
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(.system(size: 16, weight: .semibold))
                     }
                 }
                 .foregroundColor(.white)

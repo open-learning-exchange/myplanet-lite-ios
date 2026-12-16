@@ -106,7 +106,7 @@ extension SurveyResponseIntroView {
     var surveyLanguagePicker: some View {
         HStack {
             Text(localizedText("survey_language_label"))
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(.black)
             Spacer()
             Picker(localizedText("survey_language_label"), selection: Binding(
@@ -133,7 +133,7 @@ extension SurveyResponseIntroView {
     var surveyIntro: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(displayedSurvey.name.isEmpty ? localizedText("survey_response_untitled") : displayedSurvey.name)
-                .font(.system(size: 28, weight: .bold))
+                .font(.system(size: 20, weight: .bold))
                 .foregroundColor(.black)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -142,7 +142,7 @@ extension SurveyResponseIntroView {
                !description.isEmpty {
                 MarkdownPreservingLineBreaksText(
                     text: description,
-                    font: .system(size: 19),
+                    font: .system(size: 15),
                     color: .black
                 )
             }
@@ -153,7 +153,7 @@ extension SurveyResponseIntroView {
 
             if displayedSurvey.wasTranslatedWithAI {
                 Text(localizedText("survey_response_translated_notice"))
-                    .font(.system(size: 16))
+                    .font(.system(size: 13))
                     .foregroundColor(.black)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -162,7 +162,7 @@ extension SurveyResponseIntroView {
     var progressSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(localizedStepText)
-                .font(.system(size: 16, weight: .bold))
+                .font(.system(size: 13, weight: .bold))
                 .foregroundColor(.black)
 
             ProgressView(value: Double(currentStep), total: Double(totalSteps))
@@ -197,12 +197,12 @@ extension SurveyResponseIntroView {
     var respondentSection: some View {
         VStack(alignment: .leading, spacing: 22) {
             Text(localizedText("survey_response_basic_data_title"))
-                .font(.system(size: 23, weight: .bold))
+                .font(.system(size: 18, weight: .bold))
                 .foregroundColor(.black)
 
             VStack(alignment: .leading, spacing: 12) {
                 Text(localizedText("survey_response_gender_prompt"))
-                    .font(.system(size: 19))
+                    .font(.system(size: 15))
                     .foregroundColor(.black.opacity(0.78))
 
                 VStack(alignment: .leading, spacing: 16) {
@@ -214,7 +214,7 @@ extension SurveyResponseIntroView {
 
             VStack(alignment: .leading, spacing: 6) {
                 TextField(localizedText("survey_response_birth_year"), text: $birthYear)
-                    .font(.system(size: 24))
+                    .font(.system(size: 16))
                     .foregroundColor(.black)
                     .keyboardType(.numberPad)
                     .onChange(of: birthYear) { _, newValue in
@@ -231,11 +231,11 @@ extension SurveyResponseIntroView {
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: includeAdditionalDetails ? "checkmark.square.fill" : "square")
-                        .font(.system(size: 25))
+                        .font(.system(size: 20))
                         .foregroundColor(includeAdditionalDetails ? Color("button_primary") : Color.black.opacity(0.75))
 
                     Text(localizedText("survey_response_additional_details"))
-                        .font(.system(size: 19))
+                        .font(.system(size: 15))
                         .foregroundColor(.black)
                 }
             }
@@ -245,7 +245,7 @@ extension SurveyResponseIntroView {
     var respondentNameSection: some View {
         VStack(alignment: .leading, spacing: 32) {
             Text(localizedText("survey_response_name_title"))
-                .font(.system(size: 23, weight: .bold))
+                .font(.system(size: 18, weight: .bold))
                 .foregroundColor(.black)
 
             VStack(alignment: .leading, spacing: 26) {
@@ -258,7 +258,7 @@ extension SurveyResponseIntroView {
     var respondentBirthDateSection: some View {
         VStack(alignment: .leading, spacing: 32) {
             Text(localizedText("survey_response_birth_date_title"))
-                .font(.system(size: 23, weight: .bold))
+                .font(.system(size: 18, weight: .bold))
                 .foregroundColor(.black)
 
             DatePicker(
@@ -267,7 +267,7 @@ extension SurveyResponseIntroView {
                 displayedComponents: .date
             )
             .datePickerStyle(.compact)
-            .font(.system(size: 24))
+            .font(.system(size: 16))
             .tint(Color("button_primary"))
             .onChange(of: respondentBirthDate) { _, _ in
                 hasRespondentBirthDate = true
@@ -277,7 +277,7 @@ extension SurveyResponseIntroView {
     var respondentContactSection: some View {
         VStack(alignment: .leading, spacing: 32) {
             Text(localizedText("survey_response_contact_title"))
-                .font(.system(size: 23, weight: .bold))
+                .font(.system(size: 18, weight: .bold))
                 .foregroundColor(.black)
 
             VStack(alignment: .leading, spacing: 26) {
@@ -292,7 +292,7 @@ extension SurveyResponseIntroView {
 
                     if showEmailValidationError {
                         Text(localizedText("survey_response_email_invalid"))
-                            .font(.system(size: 14, weight: .medium))
+                            .font(.system(size: 13, weight: .medium))
                             .foregroundColor(.red)
                     }
                 }
@@ -307,7 +307,7 @@ extension SurveyResponseIntroView {
 
                     if showPhoneValidationError {
                         Text(localizedText("survey_response_phone_invalid"))
-                            .font(.system(size: 14, weight: .medium))
+                            .font(.system(size: 13, weight: .medium))
                             .foregroundColor(.red)
                     }
                 }
@@ -317,7 +317,7 @@ extension SurveyResponseIntroView {
     var respondentLanguageLevelSection: some View {
         VStack(alignment: .leading, spacing: 28) {
             Text(localizedText("survey_response_language_level_title"))
-                .font(.system(size: 23, weight: .bold))
+                .font(.system(size: 18, weight: .bold))
                 .foregroundColor(.black)
 
             VStack(alignment: .leading, spacing: 26) {
@@ -355,7 +355,7 @@ extension SurveyResponseIntroView {
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(selectedText?.isEmpty == false ? selectedText ?? "" : localizedText(placeholderKey))
-                    .font(.system(size: selectedText?.isEmpty == false ? 24 : 18))
+                    .font(.system(size: 16))
                     .foregroundColor(selectedText?.isEmpty == false ? .black : Color("button_primary"))
                     .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -370,7 +370,7 @@ extension SurveyResponseIntroView {
             // Questions, like the description, are written in Markdown.
             MarkdownPreservingLineBreaksText(
                 text: displayBody(for: question),
-                font: .system(size: 23, weight: .bold),
+                font: .system(size: 18, weight: .bold),
                 color: .black
             )
 
@@ -403,7 +403,7 @@ extension SurveyResponseIntroView {
         switch question.normalizedType {
         case "textarea":
             TextEditor(text: binding(for: key, in: $textAnswers))
-                .font(.system(size: 20))
+                .font(.system(size: 16))
                 .foregroundColor(.black)
                 .frame(minHeight: 150)
                 .padding(8)
@@ -433,11 +433,11 @@ extension SurveyResponseIntroView {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: selectedSingleChoices[key]?.id == choice.id ? "largecircle.fill.circle" : "circle")
-                            .font(.system(size: 25))
+                            .font(.system(size: 20))
                             .foregroundColor(selectedSingleChoices[key]?.id == choice.id ? Color("button_primary") : Color.black.opacity(0.72))
 
                         Text(choice.isOther ? localizedText("survey_response_other_option") : choice.text)
-                            .font(.system(size: 19))
+                            .font(.system(size: 15))
                             .foregroundColor(.black)
                     }
                 }
@@ -469,11 +469,11 @@ extension SurveyResponseIntroView {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: selectedMultipleChoiceIDs[key, default: []].contains(choice.id) ? "checkmark.square.fill" : "square")
-                            .font(.system(size: 25))
+                            .font(.system(size: 20))
                             .foregroundColor(selectedMultipleChoiceIDs[key, default: []].contains(choice.id) ? Color("button_primary") : Color.black.opacity(0.72))
 
                         Text(choice.isOther ? localizedText("survey_response_other_option") : choice.text)
-                            .font(.system(size: 19))
+                            .font(.system(size: 15))
                             .foregroundColor(.black)
                     }
                 }
