@@ -351,8 +351,13 @@ struct TeamEventEditorView: View {
             Form {
                 Section {
                     TextField(LocalizedStringKey("resources_field_title"), text: $draft.title)
-                    TextField(LocalizedStringKey("calendar_description_markdown"), text: $draft.description, axis: .vertical)
-                        .lineLimit(3...8)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(LocalizedStringKey("calendar_description_markdown"))
+                            .font(.subheadline).foregroundColor(.secondary)
+                        // Same Markdown buttons as Voices.
+                        MarkdownFormattingEditor(text: $draft.description)
+                    }
+                    .padding(.vertical, 4)
                 }
                 Section {
                     DatePicker(LocalizedStringKey("calendar_start_date"), selection: $draft.startDate, displayedComponents: .date)
