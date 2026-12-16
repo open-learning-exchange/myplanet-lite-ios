@@ -71,25 +71,14 @@ struct ProfileView: View {
                 TextField("profile_first_name", text: $firstName)
                 TextField("profile_middle_name", text: $middleName)
                 TextField("profile_last_name", text: $lastName)
-                // Always-visible choices, like Android's radio buttons (Female, Male, Other).
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("profile_gender").font(.subheadline.bold())
-                    ForEach([("female", "profile_gender_female"), ("male", "profile_gender_male"),
-                             ("other", "profile_gender_other")], id: \.0) { value, key in
-                        Button { gender = value } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: gender == value ? "largecircle.fill.circle" : "circle")
-                                    .foregroundColor(gender == value ? Color("button_primary") : .gray)
-                                Text(LocalizedStringKey(key)).foregroundColor(.primary)
-                                Spacer()
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(gender == value ? .isSelected : [])
-                    }
+                // Same drop-down as the language. The empty choice keeps a profile with no
+                // gender saved from showing a blank value.
+                Picker("profile_gender", selection: $gender) {
+                    if gender.isEmpty { Text(verbatim: "—").tag("") }
+                    Text("profile_gender_female").tag("female")
+                    Text("profile_gender_male").tag("male")
+                    Text("profile_gender_other").tag("other")
                 }
-                .padding(.vertical, 4)
                 DatePicker("profile_birth_date", selection: $birthDate, in: ...Date(), displayedComponents: .date)
                     .onChange(of: birthDate) { _, _ in hasBirthDate = true }
             }
