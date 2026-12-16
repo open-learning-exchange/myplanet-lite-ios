@@ -471,7 +471,8 @@ extension VoiceDetailView {
             "images": [],
             "replyTo": post.id,
             "chat": false,
-            "labels": []
+            "labels": [],
+            PlanetAppIdentity.fieldName: PlanetAppIdentity.appId
         ]
 
         guard let bodyData = try? JSONSerialization.data(withJSONObject: payload) else { return }

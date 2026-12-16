@@ -188,7 +188,8 @@ extension RegisterWizardView {
             androidId: androidId,
             uniqueAndroidId: deviceId,
             customDeviceName: UIDevice.current.name,
-            roles: ["learner"]
+            roles: ["learner"],
+            app: PlanetAppIdentity.appId
         )
 
         var request = URLRequest(url: url)

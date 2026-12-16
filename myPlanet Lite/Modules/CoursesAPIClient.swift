@@ -139,7 +139,8 @@ struct CoursesAPIClient {
             "type": "visit", "time": now, "createdOn": session.serverCode,
             "parentCode": session.parentCode, "androidId": NSNull(),
             "deviceName": "iPhone", "customDeviceName": NSNull(),
-            "session": session.sessionCookie
+            "session": session.sessionCookie,
+            PlanetAppIdentity.fieldName: PlanetAppIdentity.appId
         ]
         let _: CourseWriteResult = try await json(path: "db/course_activities", method: "POST", body: body)
     }

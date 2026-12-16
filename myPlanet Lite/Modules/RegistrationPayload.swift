@@ -26,4 +26,5 @@ struct RegistrationPayload: Codable {
     let uniqueAndroidId: String
     let customDeviceName: String
     let roles: [String]
+    let app: String
 }

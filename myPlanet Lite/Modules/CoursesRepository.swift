@@ -72,7 +72,7 @@ struct CoursesRepository {
         try await client.bulkProgress(writes)
     }
 
-    static let appId = "myplanet-lite"
+    static let appId = PlanetAppIdentity.appId
 
     func categoryCourseIDs(tagId: String) async throws -> Set<String> { try await client.courseIDs(tagId: tagId) }
 
