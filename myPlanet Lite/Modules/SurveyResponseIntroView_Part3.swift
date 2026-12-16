@@ -291,6 +291,8 @@ extension SurveyResponseIntroView {
     }
     func surveyAnswerValue(for question: SurveyQuestion, submissionQuestion: SurveyQuestion?, index: Int? = nil) -> SurveyAnswerValue {
         let key = answerKey(for: question, index: index)
+        // Las opciones se guardan siempre en el idioma original de la encuesta, aunque se muestren traducidas.
+        let originalQuestion = submissionQuestion ?? originalSubmissionQuestion(for: question, index: index)
         switch question.normalizedType {
         case "select":
             guard let selectedChoice = selectedSingleChoices[key] else {
@@ -299,9 +301,9 @@ extension SurveyResponseIntroView {
             if selectedChoice.isOther {
                 return .choice(otherChoice(for: key))
             }
-            return .choice(submissionChoice(matching: selectedChoice, in: submissionQuestion) ?? selectedChoice)
+            return .choice(submissionChoice(matching: selectedChoice, displayedIn: question, in: originalQuestion) ?? selectedChoice)
         case "selectmultiple":
-            return .choices(selectedMultipleChoices(for: question, submissionQuestion: submissionQuestion, index: index))
+            return .choices(selectedMultipleChoices(for: question, submissionQuestion: originalQuestion, index: index))
         case "ratingscale":
             return .text("\(ratingAnswers[key, default: 0])")
         case "input", "textarea":
@@ -318,7 +320,7 @@ extension SurveyResponseIntroView {
         let selectedIDs = selectedMultipleChoiceIDs[key, default: []]
         return question.allChoices.compactMap { choice in
             guard selectedIDs.contains(choice.id) else { return nil }
-            return choice.isOther ? otherChoice(for: key) : (submissionChoice(matching: choice, in: submissionQuestion) ?? choice)
+            return choice.isOther ? otherChoice(for: key) : (submissionChoice(matching: choice, displayedIn: question, in: submissionQuestion) ?? choice)
         }
     }
     func answerKey(for question: SurveyQuestion, index: Int? = nil) -> String {
@@ -339,8 +341,32 @@ extension SurveyResponseIntroView {
     func submissionQuestion(at index: Int) -> SurveyQuestion? {
         submissionSurvey.questions.indices.contains(index) ? submissionSurvey.questions[index] : nil
     }
-    func submissionChoice(matching choice: SurveyQuestionChoice, in question: SurveyQuestion?) -> SurveyQuestionChoice? {
-        question?.choices.first { $0.id == choice.id }
+    func originalSubmissionQuestion(for question: SurveyQuestion, index: Int?) -> SurveyQuestion? {
+        if let index {
+            return submissionQuestion(at: index)
+        }
+        guard let locatedIndex = survey.questions.firstIndex(where: { $0.storageKey == question.storageKey }) else {
+            return nil
+        }
+        return submissionQuestion(at: locatedIndex)
+    }
+    /// Devuelve la opción en el idioma original (la de `submissionSurvey`) que corresponde a la opción
+    /// mostrada, que puede estar traducida. Primero busca por id; si no coincide, usa la misma posición.
+    func submissionChoice(
+        matching choice: SurveyQuestionChoice,
+        displayedIn displayQuestion: SurveyQuestion? = nil,
+        in question: SurveyQuestion?
+    ) -> SurveyQuestionChoice? {
+        guard let question else { return nil }
+        if let originalChoice = question.choices.first(where: { $0.id == choice.id }) {
+            return originalChoice
+        }
+        if let displayQuestion,
+           let position = displayQuestion.choices.firstIndex(where: { $0.id == choice.id && $0.text == choice.text }),
+           question.choices.indices.contains(position) {
+            return question.choices[position]
+        }
+        return question.choices.first { $0.text == choice.text }
     }
     func otherChoice(for key: String) -> SurveyQuestionChoice {
         SurveyQuestionChoice(

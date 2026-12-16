@@ -443,16 +443,16 @@ extension SurveyResponseIntroView {
                 }
             case "select":
                 switch answer.value {
-                case .choice(let choice): value = .choice(choice)
-                case .choices(let choices): value = .choice(choices.first ?? SurveyQuestionChoice(id: "", text: ""))
+                case .choice(let choice): value = .choice(question.originalChoice(for: choice))
+                case .choices(let choices): value = .choice(choices.first.map(question.originalChoice(for:)) ?? SurveyQuestionChoice(id: "", text: ""))
                 case .text(let text):
                     value = .choice(question.choices.first { $0.id == text || $0.text == text }
                         ?? SurveyQuestionChoice(id: text, text: text))
                 }
             case "selectmultiple":
                 switch answer.value {
-                case .choices(let choices): value = .choices(choices)
-                case .choice(let choice): value = .choices([choice])
+                case .choices(let choices): value = .choices(choices.map(question.originalChoice(for:)))
+                case .choice(let choice): value = .choices([question.originalChoice(for: choice)])
                 case .text(let text): value = .choices([SurveyQuestionChoice(id: text, text: text)])
                 }
             default:

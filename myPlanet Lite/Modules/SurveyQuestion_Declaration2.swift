@@ -30,4 +30,11 @@ extension SurveyQuestion {
             isOptionalSurveyQuestion: source.isOptionalSurveyQuestion
         )
     }
+
+    /// Opción en el idioma original de esta pregunta para una opción que pudo guardarse traducida.
+    /// Las opciones "Otro" conservan el texto escrito por la persona.
+    func originalChoice(for choice: SurveyQuestionChoice) -> SurveyQuestionChoice {
+        guard !choice.isOther else { return choice }
+        return choices.first { $0.id == choice.id } ?? choice
+    }
 }

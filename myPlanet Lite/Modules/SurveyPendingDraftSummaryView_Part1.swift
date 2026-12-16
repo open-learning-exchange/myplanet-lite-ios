@@ -337,9 +337,9 @@ extension SurveyPendingDraftSummaryView {
     func singleChoiceValue(from value: SurveyAnswerValue, question: SurveyQuestion) -> SurveyQuestionChoice {
         switch value {
         case .choice(let choice):
-            return choice
+            return question.originalChoice(for: choice)
         case .choices(let choices):
-            return choices.first ?? SurveyQuestionChoice(id: "", text: "")
+            return choices.first.map(question.originalChoice(for:)) ?? SurveyQuestionChoice(id: "", text: "")
         case .text(let text):
             let trimmed = SurveySubmissionEncoding.trimmedText(text)
             return question.choices.first { $0.id == trimmed || $0.text == trimmed }
@@ -349,9 +349,9 @@ extension SurveyPendingDraftSummaryView {
     func multipleChoiceValue(from value: SurveyAnswerValue, question: SurveyQuestion) -> [SurveyQuestionChoice] {
         switch value {
         case .choices(let choices):
-            return choices
+            return choices.map(question.originalChoice(for:))
         case .choice(let choice):
-            return [choice]
+            return [question.originalChoice(for: choice)]
         case .text(let text):
             let trimmed = SurveySubmissionEncoding.trimmedText(text)
             guard !trimmed.isEmpty else { return [] }
