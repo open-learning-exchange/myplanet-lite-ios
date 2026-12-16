@@ -178,6 +178,7 @@ struct ResourcesDashboardView: View {
 
             HStack(spacing: 10) {
                 HStack {
+                    Image(systemName: "magnifyingglass").foregroundColor(.gray)
                     TextField(LocalizedStringKey("resources_filter_name_hint"), text: $searchInput)
                         .textInputAutocapitalization(.never)
                         .submitLabel(.search)
@@ -192,11 +193,6 @@ struct ResourcesDashboardView: View {
                         .buttonStyle(.borderless)
                         .accessibilityLabel(Text(LocalizedStringKey("close")))
                     }
-                    Button(action: submitSearch) {
-                        Image(systemName: "magnifyingglass").foregroundColor(Color("button_primary"))
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel(Text(LocalizedStringKey("resources_filter_name_hint")))
                 }
                 .padding(10).background(Color.gray.opacity(0.1)).clipShape(RoundedRectangle(cornerRadius: 10))
                 filterMenu
@@ -290,26 +286,23 @@ struct ResourcesDashboardView: View {
                     }
                 }
                 Spacer()
-                if model.downloadedIds.contains(resource.id) {
-                    Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
-                        .accessibilityHidden(true)
+                // Same icons and color as Android: view, then download or delete.
+                actionIcon("Icon_Image_View", labelKey: "resources_action_view") {
+                    Task { await open(resource) }
                 }
-                // View and download stay visible, as on Android; long press still offers delete.
-                Button { Task { await open(resource) } } label: {
-                    Image(systemName: "eye").font(.title3)
-                }
-                .buttonStyle(.borderless)
-                .tint(Color("button_primary"))
                 .disabled(isBusy || (isOffline && !model.downloadedIds.contains(resource.id)))
-                .accessibilityLabel(Text(LocalizedStringKey("resources_action_view")))
-                if !model.downloadedIds.contains(resource.id) && resource.isDownloadable && !isOffline {
-                    Button { Task { await model.download(resource, client: client) } } label: {
-                        Image(systemName: "arrow.down.circle").font(.title3)
+                if model.downloadedIds.contains(resource.id) {
+                    actionIcon("ic_dashboard_delete_24", labelKey: "resources_action_delete") {
+                        model.removeDownload(resource)
                     }
-                    .buttonStyle(.borderless)
-                    .tint(Color("button_primary"))
                     .disabled(isBusy)
-                    .accessibilityLabel(Text(LocalizedStringKey("resources_download")))
+                    .opacity(isBusy ? 0.4 : 1)
+                } else if resource.isDownloadable && !isOffline {
+                    actionIcon("ic_survey_download_24", labelKey: "resources_download") {
+                        Task { await model.download(resource, client: client) }
+                    }
+                    .disabled(isBusy)
+                    .opacity(isBusy ? 0.4 : 1)
                 }
             }
             if let value = model.progress[resource.id] {
@@ -342,7 +335,19 @@ struct ResourcesDashboardView: View {
         }
     }
 
-    private var filterMenu: some View {
+    /// A 24 pt icon button in Android's icon color (#1F1F1F, which follows dark mode here).
+    private func actionIcon(_ name: String, labelKey: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(name).resizable().renderingMode(.template).scaledToFit()
+                .frame(width: 24, height: 24)
+                .padding(6)
+                .foregroundColor(Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .white : UIColor(red: 0x1F / 255, green: 0x1F / 255, blue: 0x1F / 255, alpha: 1) }))
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(Text(LocalizedStringKey(labelKey)))
+    }
+
+        private var filterMenu: some View {
         Menu {
             Picker(LocalizedStringKey("resources_filter_type_label"), selection: $typeFilter) {
                 ForEach(ResourceTypeFilter.allCases) { Text(LocalizedStringKey($0.titleKey)).tag($0) }
