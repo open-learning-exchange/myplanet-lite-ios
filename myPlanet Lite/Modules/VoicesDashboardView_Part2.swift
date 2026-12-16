@@ -42,7 +42,10 @@ extension VoicesDashboardView {
         // pagination aligned with the number of visible voices.
         let notReplies: [[String: Any]] = [
             ["replyTo": ["$exists": false]],
-            ["replyTo": ""]
+            ["replyTo": ""],
+            // Older iOS builds saved new voices with "replyTo": null, which the two
+            // checks above don't match, so those voices vanished after a refresh.
+            ["replyTo": ["$type": "null"]]
         ]
         if source == .enterprise {
             // Android's enterprise feed: voices shared with the enterprise, old or new style.

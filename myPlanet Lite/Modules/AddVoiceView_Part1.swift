@@ -283,7 +283,6 @@ extension AddVoiceView {
             "avatar": "",
             "messageType": messageType,
             "messagePlanetCode": messagePlanetCode,
-            "replyTo": NSNull(),
             "parentCode": planetParentCode,
             "images": uploadedImages.map { ["resourceId": $0.resourceId, "filename": $0.filename, "markdown": $0.markdown] },
             "labels": [],
