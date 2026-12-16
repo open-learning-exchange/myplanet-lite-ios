@@ -25,7 +25,7 @@ struct MarkdownFormattingEditor: View {
 
             HStack(spacing: 15) {
                 formatButton("ic_format_bold_24") { wrapSelection(prefix: "**", suffix: "**") }
-                formatButton("ic_format_italic_24") { wrapSelection(prefix: "_", suffix: "_") }
+                formatButton("ic_format_italic_24") { wrapSelection(prefix: "*", suffix: "*") }
                 formatButton("ic_format_heading_24") { cycleHeading() }
                 formatButton("ic_format_list_bulleted_24") { prefixLines { _, line in "- " + Self.stripListPrefix(line) } }
                 formatButton("ic_format_list_numbered_24") { numberLines() }

@@ -377,7 +377,7 @@ extension VoiceDetailView {
         VStack(spacing: 8) {
             HStack(spacing: 12) {
                 commentFormatButton(icon: "ic_format_bold_24") { applyCommentFormatting(prefix: "**", suffix: "**") }
-                commentFormatButton(icon: "ic_format_italic_24") { applyCommentFormatting(prefix: "_", suffix: "_") }
+                commentFormatButton(icon: "ic_format_italic_24") { applyCommentFormatting(prefix: "*", suffix: "*") }
                 commentFormatButton(icon: "ic_format_heading_24") { applyCommentHeaderFormatting() }
                 commentFormatButton(icon: "ic_format_list_bulleted_24") { applyCommentBulletedListFormatting() }
                 commentFormatButton(icon: "ic_format_list_numbered_24") { applyCommentNumberedListFormatting() }

@@ -131,7 +131,7 @@ struct EditVoiceView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 16) {
                 formatButton("ic_format_bold_24") { format(prefix: "**", suffix: "**") }
-                formatButton("ic_format_italic_24") { format(prefix: "_", suffix: "_") }
+                formatButton("ic_format_italic_24") { format(prefix: "*", suffix: "*") }
                 formatButton("ic_format_heading_24") { format(prefix: "# ", suffix: "") }
                 formatButton("ic_format_list_bulleted_24") { format(prefix: "- ", suffix: "") }
                 formatButton("ic_format_list_numbered_24") { format(prefix: "1. ", suffix: "") }

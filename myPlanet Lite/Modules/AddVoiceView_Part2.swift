@@ -229,7 +229,7 @@ extension AddVoiceView {
                             applyFormatting(prefix: "**", suffix: "**")
                         }
                         formatButton(icon: "ic_format_italic_24") {
-                            applyFormatting(prefix: "_", suffix: "_")
+                            applyFormatting(prefix: "*", suffix: "*")
                         }
                         formatButton(icon: "ic_format_heading_24") {
                             applyHeaderFormatting()
