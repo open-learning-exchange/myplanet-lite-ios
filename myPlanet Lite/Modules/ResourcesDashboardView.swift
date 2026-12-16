@@ -13,9 +13,13 @@ enum ResourcesSource: String, CaseIterable, Identifiable {
 final class ResourcesDashboardViewModel: ObservableObject {
     @Published var items: [ResourceDocument] = []
     @Published var isLoading = false
+    /// A new search, filter or refresh is running; the search bar shows a progress bar.
+    @Published var isReloading = false
     @Published var hasMore = true
     @Published var errorKey: String?
-    @Published var downloadingIds = Set<String>()
+    /// Resources being fetched to view or save, with how much has arrived (0…1, or -1 while the
+    /// size is unknown).
+    @Published var progress: [String: Double] = [:]
     @Published var downloadedIds = Set<String>()
     private var loadTask: Task<Void, Never>?
     private static let pageSize = 50
@@ -24,8 +28,11 @@ final class ResourcesDashboardViewModel: ObservableObject {
                 type: ResourceTypeFilter, sort: ResourceSort, descending: Bool, isOffline: Bool) {
         loadTask?.cancel()
         loadTask = Task {
-            isLoading = true; errorKey = nil
-            defer { isLoading = false }
+            isLoading = true; isReloading = true; errorKey = nil
+            // A cancelled load leaves the indicators to the load that replaced it.
+            defer {
+                if !Task.isCancelled { isLoading = false; isReloading = false }
+            }
             do {
                 let docs: [ResourceDocument]
                 if isOffline {
@@ -67,14 +74,43 @@ final class ResourcesDashboardViewModel: ObservableObject {
     }
 
     func download(_ resource: ResourceDocument, client: ResourcesAPIClient) async {
-        guard let name = resource.fileName, !downloadingIds.contains(resource.id) else { return }
-        downloadingIds.insert(resource.id)
-        defer { downloadingIds.remove(resource.id) }
+        guard let file = await fetch(resource, client: client) else { return }
         do {
-            let data = try await client.fileData(resourceId: resource.id, fileName: name)
-            try ResourceDownloadsStore.save(data, for: resource)
+            try ResourceDownloadsStore.save(fileAt: file, for: resource)
             downloadedIds.insert(resource.id)
         } catch { errorKey = "resources_error_generic" }
+    }
+
+    /// The file to show: the saved copy, or a temporary one fetched with progress.
+    func previewURL(for resource: ResourceDocument, client: ResourcesAPIClient) async -> URL? {
+        if let url = ResourceDownloadsStore.localURL(for: resource) { return url }
+        guard let name = resource.fileName, let file = await fetch(resource, client: client) else { return nil }
+        do {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("resource-preview", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appendingPathComponent("\(resource.id)-\(name)")
+            try? FileManager.default.removeItem(at: url)
+            try FileManager.default.moveItem(at: file, to: url)
+            return url
+        } catch {
+            errorKey = "resources_error_generic"
+            return nil
+        }
+    }
+
+    private func fetch(_ resource: ResourceDocument, client: ResourcesAPIClient) async -> URL? {
+        guard let name = resource.fileName, progress[resource.id] == nil else { return nil }
+        progress[resource.id] = -1
+        defer { progress[resource.id] = nil }
+        do {
+            return try await client.downloadFile(resourceId: resource.id, fileName: name) { [weak self] value in
+                guard let self, self.progress[resource.id] != nil else { return }
+                self.progress[resource.id] = value ?? -1
+            }
+        } catch {
+            if !(error is CancellationError) { errorKey = "resources_error_generic" }
+            return nil
+        }
     }
 
     func removeDownload(_ resource: ResourceDocument) {
@@ -112,6 +148,9 @@ struct ResourcesDashboardView: View {
     var fixedSource: ResourcesSource? = nil
     @StateObject private var model = ResourcesDashboardViewModel()
     @State private var source: ResourcesSource = .community
+    /// What the user is typing; the search runs only on the keyboard's Search key or the icon.
+    @State private var searchInput = ""
+    /// The search that was sent to the server.
     @State private var searchText = ""
     @State private var typeFilter: ResourceTypeFilter = .all
     @State private var sort: ResourceSort = .name
@@ -139,13 +178,33 @@ struct ResourcesDashboardView: View {
 
             HStack(spacing: 10) {
                 HStack {
-                    Image(systemName: "magnifyingglass").foregroundColor(.gray)
-                    TextField(LocalizedStringKey("resources_filter_name_hint"), text: $searchText)
+                    TextField(LocalizedStringKey("resources_filter_name_hint"), text: $searchInput)
                         .textInputAutocapitalization(.never)
+                        .submitLabel(.search)
+                        .onSubmit(submitSearch)
+                    if !searchInput.isEmpty {
+                        Button {
+                            searchInput = ""
+                            submitSearch()
+                        } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundColor(.gray)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(Text(LocalizedStringKey("close")))
+                    }
+                    Button(action: submitSearch) {
+                        Image(systemName: "magnifyingglass").foregroundColor(Color("button_primary"))
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(Text(LocalizedStringKey("resources_filter_name_hint")))
                 }
                 .padding(10).background(Color.gray.opacity(0.1)).clipShape(RoundedRectangle(cornerRadius: 10))
                 filterMenu
                 addMenu
+            }
+
+            if model.isReloading {
+                IndeterminateProgressBar()
             }
 
             content
@@ -156,8 +215,6 @@ struct ResourcesDashboardView: View {
                 source = fixedSource
                 return
             }
-            try? await Task.sleep(for: .milliseconds(searchText.isEmpty ? 0 : 350))
-            guard !Task.isCancelled else { return }
             reload()
         }
         .sheet(item: $viewing) { item in
@@ -193,6 +250,9 @@ struct ResourcesDashboardView: View {
             state("resources_select_team_hint", image: "person.3")
         } else if isOffline && model.items.isEmpty && !model.isLoading {
             state("resources_offline_empty", image: "wifi.slash")
+        } else if model.isReloading && model.items.isEmpty {
+            // The bar under the search field already shows the search is running.
+            Spacer()
         } else if model.isLoading && model.items.isEmpty {
             Spacer(); ProgressView().frame(maxWidth: .infinity); Spacer()
         } else if let error = model.errorKey, model.items.isEmpty {
@@ -208,7 +268,7 @@ struct ResourcesDashboardView: View {
                             Task { await model.loadMore(client: client, query: searchText, type: typeFilter, sort: sort, descending: descending) }
                         }
                 }
-                if model.isLoading { ProgressView().frame(maxWidth: .infinity) }
+                if model.isLoading && !model.isReloading { ProgressView().frame(maxWidth: .infinity) }
             }
             .listStyle(.plain)
             .refreshable { reload() }
@@ -216,22 +276,53 @@ struct ResourcesDashboardView: View {
     }
 
     private func row(_ resource: ResourceDocument) -> some View {
-        HStack(spacing: 12) {
-            Image(icon(for: resource.normalizedType)).resizable().renderingMode(.template)
-                .frame(width: 26, height: 26).foregroundColor(Color("button_primary"))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(resource.title.isEmpty ? (resource.fileName ?? "") : resource.title)
-                    .font(.headline).lineLimit(2)
-                if let date = resource.createdDate {
-                    Text(Date(timeIntervalSince1970: TimeInterval(date) / 1000), style: .date)
-                        .font(.caption).foregroundColor(.secondary)
+        let isBusy = model.progress[resource.id] != nil
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Image(icon(for: resource.normalizedType)).resizable().renderingMode(.template)
+                    .frame(width: 26, height: 26).foregroundColor(Color("button_primary"))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(resource.title.isEmpty ? (resource.fileName ?? "") : resource.title)
+                        .font(.headline).lineLimit(2)
+                    if let date = resource.createdDate {
+                        Text(Date(timeIntervalSince1970: TimeInterval(date) / 1000), style: .date)
+                            .font(.caption).foregroundColor(.secondary)
+                    }
+                }
+                Spacer()
+                if model.downloadedIds.contains(resource.id) {
+                    Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
+                        .accessibilityHidden(true)
+                }
+                // View and download stay visible, as on Android; long press still offers delete.
+                Button { Task { await open(resource) } } label: {
+                    Image(systemName: "eye").font(.title3)
+                }
+                .buttonStyle(.borderless)
+                .tint(Color("button_primary"))
+                .disabled(isBusy || (isOffline && !model.downloadedIds.contains(resource.id)))
+                .accessibilityLabel(Text(LocalizedStringKey("resources_action_view")))
+                if !model.downloadedIds.contains(resource.id) && resource.isDownloadable && !isOffline {
+                    Button { Task { await model.download(resource, client: client) } } label: {
+                        Image(systemName: "arrow.down.circle").font(.title3)
+                    }
+                    .buttonStyle(.borderless)
+                    .tint(Color("button_primary"))
+                    .disabled(isBusy)
+                    .accessibilityLabel(Text(LocalizedStringKey("resources_download")))
                 }
             }
-            Spacer()
-            if model.downloadingIds.contains(resource.id) {
-                ProgressView()
-            } else if model.downloadedIds.contains(resource.id) {
-                Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
+            if let value = model.progress[resource.id] {
+                HStack(spacing: 8) {
+                    if value >= 0 {
+                        ProgressView(value: value).tint(Color("button_primary"))
+                        Text(value, format: .percent.precision(.fractionLength(0)))
+                            .font(.caption.monospacedDigit()).foregroundColor(.secondary)
+                    } else {
+                        IndeterminateProgressBar()
+                    }
+                }
+                .padding(.leading, 38)
             }
         }
         .contentShape(Rectangle())
@@ -246,6 +337,7 @@ struct ResourcesDashboardView: View {
                 Button { Task { await model.download(resource, client: client) } } label: {
                     Label(LocalizedStringKey("resources_download"), systemImage: "arrow.down.circle")
                 }
+                .disabled(isBusy)
             }
         }
     }
@@ -310,6 +402,16 @@ struct ResourcesDashboardView: View {
         }
     }
 
+    /// Runs the typed search; the same text searches again.
+    private func submitSearch() {
+        let query = searchInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        if query == searchText {
+            reload()
+        } else {
+            searchText = query
+        }
+    }
+
     private func reload() {
         model.reload(
             client: client, source: source, teamId: selectedTeamId, query: searchText,
@@ -318,20 +420,9 @@ struct ResourcesDashboardView: View {
     }
 
     private func open(_ resource: ResourceDocument) async {
-        if let url = ResourceDownloadsStore.localURL(for: resource) {
+        guard !isOffline || ResourceDownloadsStore.localURL(for: resource) != nil else { return }
+        if let url = await model.previewURL(for: resource, client: client) {
             viewing = ResourceViewerItem(title: resource.title, url: url)
-            return
-        }
-        guard !isOffline, let name = resource.fileName else { return }
-        do {
-            let data = try await client.fileData(resourceId: resource.id, fileName: name)
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("resource-preview", isDirectory: true)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let url = folder.appendingPathComponent("\(resource.id)-\(name)")
-            try data.write(to: url, options: .atomic)
-            viewing = ResourceViewerItem(title: resource.title, url: url)
-        } catch {
-            model.errorKey = "resources_error_generic"
         }
     }
 }
@@ -340,4 +431,30 @@ private struct ResourceViewerItem: Identifiable {
     let title: String
     let url: URL
     var id: String { url.path }
+}
+
+/// A thin bar that keeps moving while something of unknown length loads.
+struct IndeterminateProgressBar: View {
+    var tint = Color("button_primary")
+    @State private var phase: CGFloat = -0.35
+
+    var body: some View {
+        GeometryReader { geometry in
+            Capsule()
+                .fill(tint.opacity(0.2))
+                .overlay(alignment: .leading) {
+                    Capsule()
+                        .fill(tint)
+                        .frame(width: geometry.size.width * 0.35)
+                        .offset(x: geometry.size.width * phase)
+                }
+                .clipShape(Capsule())
+        }
+        .frame(height: 4)
+        .onAppear {
+            withAnimation(.linear(duration: 1.1).repeatForever(autoreverses: false)) { phase = 1 }
+        }
+        .accessibilityElement()
+        .accessibilityAddTraits(.updatesFrequently)
+    }
 }

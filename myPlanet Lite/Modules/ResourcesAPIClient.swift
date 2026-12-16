@@ -165,6 +165,47 @@ struct ResourcesAPIClient {
         try await send(path: "db/resources/\(Self.segment(resourceId))/\(Self.segment(fileName))", method: "GET", body: nil)
     }
 
+    /// Downloads the file to a temporary location and reports how much has arrived:
+    /// a fraction from 0 to 1, or nil while the server hasn't said how big the file is.
+    func downloadFile(resourceId: String, fileName: String,
+                      progress: @escaping @MainActor (Double?) -> Void) async throws -> URL {
+        let request = try makeRequest(path: "db/resources/\(Self.segment(resourceId))/\(Self.segment(fileName))",
+                                      method: "GET", rawBody: nil, contentType: "application/json")
+        let box = DownloadBox()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
+                let task = URLSession.shared.downloadTask(with: request) { @Sendable location, response, error in
+                    box.observation?.invalidate()
+                    if let error { continuation.resume(throwing: error); return }
+                    guard let location, let http = response as? HTTPURLResponse else {
+                        continuation.resume(throwing: ResourcesAPIError.invalidResponse); return
+                    }
+                    switch http.statusCode {
+                    case 200...299:
+                        // The system deletes `location` when this handler returns, so move it now.
+                        let kept = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                        do {
+                            try FileManager.default.moveItem(at: location, to: kept)
+                            continuation.resume(returning: kept)
+                        } catch {
+                            continuation.resume(throwing: error)
+                        }
+                    case 404: continuation.resume(throwing: ResourcesAPIError.notFound)
+                    default: continuation.resume(throwing: ResourcesAPIError.server(http.statusCode))
+                    }
+                }
+                box.observation = task.progress.observe(\.fractionCompleted, options: [.initial, .new]) { @Sendable value, _ in
+                    let fraction: Double? = value.totalUnitCount > 0 ? value.fractionCompleted : nil
+                    Task { @MainActor in progress(fraction) }
+                }
+                box.task = task
+                task.resume()
+            }
+        } onCancel: {
+            box.task?.cancel()
+        }
+    }
+
     // MARK: Upload
 
     /// Creates the resource, renames its file to `{id}.{ext}`, attaches it and, on the team tab,
@@ -259,6 +300,17 @@ struct ResourcesAPIClient {
     }
 
     private func send(path: String, method: String, rawBody: Data?, contentType: String) async throws -> Data {
+        let request = try makeRequest(path: path, method: method, rawBody: rawBody, contentType: contentType)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw ResourcesAPIError.invalidResponse }
+        switch http.statusCode {
+        case 200...299: return data
+        case 404: throw ResourcesAPIError.notFound
+        default: throw ResourcesAPIError.server(http.statusCode)
+        }
+    }
+
+    private func makeRequest(path: String, method: String, rawBody: Data?, contentType: String) throws -> URLRequest {
         guard let root = URL(string: baseURL.hasSuffix("/") ? baseURL : "\(baseURL)/"),
               let url = URL(string: path, relativeTo: root)?.absoluteURL else {
             throw ResourcesAPIError.invalidConfiguration
@@ -275,13 +327,7 @@ struct ResourcesAPIClient {
             request.setValue(sessionCookie.hasPrefix("AuthSession=") ? sessionCookie : "AuthSession=\(sessionCookie)", forHTTPHeaderField: "Cookie")
         }
         request.httpBody = rawBody
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw ResourcesAPIError.invalidResponse }
-        switch http.statusCode {
-        case 200...299: return data
-        case 404: throw ResourcesAPIError.notFound
-        default: throw ResourcesAPIError.server(http.statusCode)
-        }
+        return request
     }
 
     private static func segment(_ value: String) -> String {
@@ -289,6 +335,13 @@ struct ResourcesAPIClient {
         allowed.remove(charactersIn: "/?#@:+&=")
         return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
     }
+}
+
+/// Holds the running download and its progress observer for `downloadFile`.
+/// It is used from URLSession's queues, so it stays off the main actor.
+nonisolated private final class DownloadBox: @unchecked Sendable {
+    var task: URLSessionDownloadTask?
+    var observation: NSKeyValueObservation?
 }
 
 /// Resources saved on the device, so they open without a connection. An index keeps their
@@ -328,6 +381,24 @@ enum ResourceDownloadsStore {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appendingPathComponent(name)
         try data.write(to: url, options: .atomic)
+        var index = readIndex()
+        index[resource.id] = Saved(
+            id: resource.id, title: resource.title, fileName: name,
+            mediaType: resource.mediaType, createdDate: resource.createdDate
+        )
+        writeIndex(index)
+        return url
+    }
+
+    /// Moves a downloaded file into the saved resources.
+    @discardableResult
+    static func save(fileAt file: URL, for resource: ResourceDocument) throws -> URL {
+        let name = resource.fileName ?? resource.id
+        let folder = root.appendingPathComponent(resource.id, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(name)
+        try? FileManager.default.removeItem(at: url)
+        try FileManager.default.moveItem(at: file, to: url)
         var index = readIndex()
         index[resource.id] = Saved(
             id: resource.id, title: resource.title, fileName: name,
