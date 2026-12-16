@@ -22,14 +22,14 @@ struct TeamMeetup: Identifiable {
 
     init?(document: [String: Any]) {
         guard let id = document["_id"] as? String, !id.isEmpty,
-              let start = (document["startDate"] as? NSNumber)?.int64Value else { return nil }
+              let start = TeamMeetup.millis(document["startDate"]) else { return nil }
         func text(_ key: String) -> String { document[key] as? String ?? "" }
         self.id = id
         revision = text("_rev")
         title = text("title")
         description = text("description")
         startDate = start
-        endDate = (document["endDate"] as? NSNumber)?.int64Value
+        endDate = TeamMeetup.millis(document["endDate"])
         startTime = text("startTime")
         endTime = text("endTime")
         recurring = text("recurring")
@@ -40,6 +40,13 @@ struct TeamMeetup: Identifiable {
         link = text("meetupLink")
         createdBy = text("createdBy")
         raw = document
+    }
+
+    /// Dates arrive as numbers, but some servers store them as text; Android's `optLong` reads both.
+    static func millis(_ value: Any?) -> Int64? {
+        if let number = value as? NSNumber { return number.int64Value }
+        if let text = value as? String { return Int64(text.trimmingCharacters(in: .whitespaces)) }
+        return nil
     }
 
     static let weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]

@@ -172,15 +172,20 @@ struct TeamCalendarView: View {
         guard !teamId.isEmpty, !isOffline else { return }
         isLoading = true
         defer { isLoading = false }
-        do {
-            events = try await client.events(teamId: teamId)
+        // Pull to refresh cancels its own task when this view redraws (isLoading changes),
+        // which cancelled the request and emptied the list. A separate task keeps it alive.
+        let client = client
+        let teamId = teamId
+        let result = await Task { try await client.events(teamId: teamId) }.result
+        switch result {
+        case .success(let loaded):
+            events = loaded
             errorKey = nil
-        } catch let error as TeamCalendarError {
+        case .failure(let error):
+            // A cancelled load keeps the events already on screen, as Android does.
+            if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
             events = []
-            errorKey = error.messageKey
-        } catch {
-            events = []
-            errorKey = "calendar_load_error"
+            errorKey = (error as? TeamCalendarError)?.messageKey ?? "calendar_load_error"
         }
     }
 }
