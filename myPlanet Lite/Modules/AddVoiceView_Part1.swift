@@ -288,7 +288,8 @@ extension AddVoiceView {
             "images": uploadedImages.map { ["resourceId": $0.resourceId, "filename": $0.filename, "markdown": $0.markdown] },
             "labels": [],
             "user": userDocument,
-            "news": true
+            "news": true,
+            PlanetAppIdentity.fieldName: PlanetAppIdentity.appId
         ]
 
         var request = authorizedRequest(url: newsURL, method: "POST", contentType: "application/json")

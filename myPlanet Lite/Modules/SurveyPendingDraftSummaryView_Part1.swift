@@ -395,7 +395,9 @@ extension SurveyPendingDraftSummaryView {
             "source": planetCode,
             "parentCode": planetParentCode,
             "deviceName": UIDevice.current.model,
-            "customDeviceName": UIDevice.current.name
+            "customDeviceName": UIDevice.current.name,
+            // An edited submission keeps the app that created it, as myPlanet Lite on Android does.
+            PlanetAppIdentity.fieldName: existingSubmission?.app ?? PlanetAppIdentity.appId
         ]
         if let id = existingSubmission?.id, !id.isEmpty {
             fields["_id"] = id

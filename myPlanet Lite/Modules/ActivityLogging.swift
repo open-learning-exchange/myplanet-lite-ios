@@ -34,7 +34,7 @@ struct PlanetDocumentWriter {
     }
 
     static var deviceName: String { UIDevice.current.model }
-    static let appId = "myplanet-lite"
+    static let appId = PlanetAppIdentity.appId
     static var now: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 }
 

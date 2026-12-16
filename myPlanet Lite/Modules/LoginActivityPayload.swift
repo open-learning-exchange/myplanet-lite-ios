@@ -14,5 +14,5 @@ struct LoginActivityPayload: Encodable {
     let androidId: String
     let deviceName: String
     let customDeviceName: String
-    var app = "myplanet-lite"
+    var app = PlanetAppIdentity.appId
 }
