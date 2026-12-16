@@ -17,7 +17,11 @@ struct CameraCaptureView: UIViewControllerRepresentable {
         let picker = UIImagePickerController()
         picker.sourceType = .camera
         picker.mediaTypes = [captureVideo ? UTType.movie.identifier : UTType.image.identifier]
-        if captureVideo { picker.videoQuality = .typeMedium }
+        if captureVideo {
+            // Full 16:9 HD like Android's camera. `.typeMedium` recorded 480x360 (4:3): the
+            // resolution slider had only 480p and horizontal videos got black bars on the sides.
+            picker.videoQuality = .type1920x1080
+        }
         picker.delegate = context.coordinator
         return picker
     }

@@ -304,9 +304,16 @@ struct ResourceUploadView: View {
         } else if let info = videoInfo {
             Section {
                 if let player {
+                    // Sized to the video's own shape (after rotation), so a horizontal video
+                    // stays horizontal with no black bars.
+                    let turned = rotation % 180 != 0
+                    let ratio = info.height > 0 && info.width > 0
+                        ? CGFloat(turned ? info.height : info.width) / CGFloat(turned ? info.width : info.height) : 16 / 9
                     VideoPlayer(player: player)
-                        .frame(height: 200)
+                        .aspectRatio(turned ? 1 / ratio : ratio, contentMode: .fit)
                         .rotationEffect(.degrees(Double(rotation)))
+                        .aspectRatio(ratio, contentMode: .fit)
+                        .frame(maxWidth: .infinity, maxHeight: 320)
                         .clipped()
                 }
                 HStack(spacing: 24) {
@@ -361,18 +368,20 @@ struct ResourceUploadView: View {
         }
     }
 
-    /// Android's segment slider (2-second steps): the part of the recording to upload.
+    /// Android's segment RangeSlider: one bar with a start and an end handle, in 2-second steps.
     @ViewBuilder private func segmentControls(duration: Double) -> some View {
         if duration > 2 {
             Text(LocalizedStringKey("dashboard_resources_video_segment_label"))
-            Text(String(format: String(localized: "dashboard_resources_video_segment_start"), MediaProcessing.timeText(segmentStart)))
-                .font(.footnote)
-            Slider(value: Binding(get: { segmentStart }, set: { segmentStart = min($0, max(segmentEnd - 2, 0)) }),
-                   in: 0...duration, step: 2)
-            Text(String(format: String(localized: "dashboard_resources_video_segment_end"), MediaProcessing.timeText(segmentEnd)))
-                .font(.footnote)
-            Slider(value: Binding(get: { segmentEnd }, set: { segmentEnd = max($0, min(segmentStart + 2, duration)) }),
-                   in: 0...duration, step: 2)
+            HStack {
+                Text(String(format: String(localized: "dashboard_resources_video_segment_start"), MediaProcessing.timeText(segmentStart)))
+                Spacer()
+                Text(String(format: String(localized: "dashboard_resources_video_segment_end"), MediaProcessing.timeText(segmentEnd)))
+            }
+            .font(.footnote)
+            SegmentRangeSlider(lower: $segmentStart, upper: $segmentEnd, bounds: 0...duration, step: 2) { start in
+                // Like Android, the preview jumps to the new start.
+                player?.seek(to: CMTime(seconds: start, preferredTimescale: 600))
+            }
             Text(String(format: String(localized: "dashboard_resources_video_segment_total"), MediaProcessing.timeText(segmentEnd - segmentStart)))
                 .font(.footnote).foregroundColor(.secondary)
         }
@@ -439,4 +448,82 @@ private struct PickedFile {
     var sourceURL: URL? = nil
     /// A photo, resized to the chosen resolution when it is uploaded.
     var image: UIImage? = nil
+}
+
+/// One bar with two handles to pick a start and an end, like Android's Material RangeSlider.
+struct SegmentRangeSlider: View {
+    @Binding var lower: Double
+    @Binding var upper: Double
+    let bounds: ClosedRange<Double>
+    var step: Double = 2
+    var onLowerChanged: (Double) -> Void = { _ in }
+    var tint = Color("button_primary")
+    private let thumb: CGFloat = 26
+
+    var body: some View {
+        GeometryReader { geometry in
+            let track = max(geometry.size.width - thumb, 1)
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.gray.opacity(0.25))
+                    .frame(height: 4)
+                    .padding(.horizontal, thumb / 2)
+                Capsule().fill(tint)
+                    .frame(width: max(position(upper, track) - position(lower, track), 0), height: 4)
+                    .offset(x: position(lower, track) + thumb / 2)
+                handle
+                    .offset(x: position(lower, track))
+                    .gesture(drag(track) { value in
+                        let newValue = min(value, max(upper - step, bounds.lowerBound))
+                        if newValue != lower { lower = newValue; onLowerChanged(newValue) }
+                    })
+                    .accessibilityElement()
+                    .accessibilityLabel(Text(String(format: String(localized: "dashboard_resources_video_segment_start"),
+                                                    MediaProcessing.timeText(lower))))
+                    .accessibilityAdjustableAction { direction in
+                        let delta = direction == .increment ? step : -step
+                        lower = min(max(lower + delta, bounds.lowerBound), max(upper - step, bounds.lowerBound))
+                        onLowerChanged(lower)
+                    }
+                handle
+                    .offset(x: position(upper, track))
+                    .gesture(drag(track) { value in
+                        upper = max(value, min(lower + step, bounds.upperBound))
+                    })
+                    .accessibilityElement()
+                    .accessibilityLabel(Text(String(format: String(localized: "dashboard_resources_video_segment_end"),
+                                                    MediaProcessing.timeText(upper))))
+                    .accessibilityAdjustableAction { direction in
+                        let delta = direction == .increment ? step : -step
+                        upper = max(min(upper + delta, bounds.upperBound), min(lower + step, bounds.upperBound))
+                    }
+            }
+            .frame(maxHeight: .infinity)
+            .coordinateSpace(name: "segmentRange")
+        }
+        .frame(height: thumb + 8)
+    }
+
+    private var handle: some View {
+        Circle()
+            .fill(tint)
+            .frame(width: thumb, height: thumb)
+            .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
+            .contentShape(Rectangle().inset(by: -10))
+    }
+
+    private func position(_ value: Double, _ track: CGFloat) -> CGFloat {
+        let span = bounds.upperBound - bounds.lowerBound
+        guard span > 0 else { return 0 }
+        return CGFloat((value - bounds.lowerBound) / span) * track
+    }
+
+    /// The drag moves a handle to the touch, snapped to `step` (the end may stop at the last second).
+    private func drag(_ track: CGFloat, update: @escaping (Double) -> Void) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .named("segmentRange")).onChanged { gesture in
+            let fraction = min(max(Double((gesture.location.x - thumb / 2) / track), 0), 1)
+            let raw = bounds.lowerBound + fraction * (bounds.upperBound - bounds.lowerBound)
+            let snapped = (raw / step).rounded() * step
+            update(min(max(snapped, bounds.lowerBound), bounds.upperBound))
+        }
+    }
 }
