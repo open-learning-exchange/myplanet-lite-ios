@@ -335,10 +335,12 @@ extension SurveyResponseIntroView {
     }
     func surveyQuestionSection(_ question: SurveyQuestion) -> some View {
         VStack(alignment: .leading, spacing: 24) {
-            Text(displayBody(for: question))
-                .font(.system(size: 23, weight: .bold))
-                .foregroundColor(.black)
-                .fixedSize(horizontal: false, vertical: true)
+            // Questions, like the description, are written in Markdown.
+            MarkdownPreservingLineBreaksText(
+                text: displayBody(for: question),
+                font: .system(size: 23, weight: .bold),
+                color: .black
+            )
 
             questionInput(for: question)
         }

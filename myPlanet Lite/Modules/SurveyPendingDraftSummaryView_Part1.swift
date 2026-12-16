@@ -49,9 +49,7 @@ extension SurveyPendingDraftSummaryView {
 
                     ForEach(Array(draft.survey.questions.enumerated()), id: \.offset) { index, question in
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(question.body)
-                                .font(.headline)
-                                .foregroundColor(.black)
+                            MarkdownPreservingLineBreaksText(text: question.body, font: .headline, color: .black)
                             Text(answerSummary(for: answers.indices.contains(index) ? answers[index].value : .text("")))
                                 .font(.subheadline)
                                 .foregroundColor(.gray)
