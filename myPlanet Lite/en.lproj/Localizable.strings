@@ -253,6 +253,7 @@
 "survey_response_submitted" = "Your response was submitted successfully.";
 "survey_response_text_answer" = "Write your answer";
 "survey_response_translated_notice" = "This survey was translated with AI.";
+"survey_translating" = "Translating survey…";
 "survey_response_untitled" = "Untitled survey";
 "survey_response_other_required" = "Specify the other option.";
 "voices_edit_title" = "Edit voice";

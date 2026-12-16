@@ -96,5 +96,7 @@ struct SurveysDashboardView: View {
     @State var selectedSurveyForResponse: SurveyResponseSelection?
     @State var selectedPendingDraft: PendingDraftSelection?
     @State var isLoading = false
+    /// The survey being translated with AI before it opens.
+    @State var translatingSurveyID: String?
     @State var errorMessage: String?
 }

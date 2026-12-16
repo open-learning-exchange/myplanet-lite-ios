@@ -519,6 +519,7 @@
 "survey_response_submitted" = "تم إرسال إجابتك بنجاح.";
 "survey_response_text_answer" = "اكتب إجابتك";
 "survey_response_translated_notice" = "تمت ترجمة هذا الاستبيان بالذكاء الاصطناعي.";
+"survey_translating" = "جارٍ ترجمة الاستبيان…";
 "survey_response_untitled" = "استبيان بلا عنوان";
 "survey_response_other_required" = "حدّد الخيار الآخر.";
 "profile_title" = "الملف الشخصي";

@@ -185,15 +185,23 @@ extension SurveysDashboardView {
                                            let draft = pendingDrafts.first(where: { $0.id == item.id }) {
                                             selectedPendingDraft = PendingDraftSelection(draft: draft)
                                         } else {
+                                            guard translatingSurveyID == nil else { return }
                                             openedSurveyIDs.insert(item.id)
                                             SurveyLocalStatusStore.set(.viewed, username: rememberedUsername, surveyId: item.survey.id)
-                                            selectedSurveyForResponse = SurveyResponseSelection(
-                                                displaySurvey: item.survey,
-                                                submissionSurvey: item.submissionSurvey,
-                                                isDownloaded: item.isDownloaded,
-                                                sourceServerHost: item.sourceServerHost,
-                                                progressDraftKey: selectedTab == .drafts ? item.id : nil
-                                            )
+                                            let draftKey = selectedTab == .drafts ? item.id : nil
+                                            Task {
+                                                // Translation happens only now, on entering the survey.
+                                                translatingSurveyID = item.id
+                                                let displaySurvey = await translatedSurveyForOpening(item.survey, original: item.submissionSurvey)
+                                                translatingSurveyID = nil
+                                                selectedSurveyForResponse = SurveyResponseSelection(
+                                                    displaySurvey: displaySurvey,
+                                                    submissionSurvey: item.submissionSurvey,
+                                                    isDownloaded: item.isDownloaded,
+                                                    sourceServerHost: item.sourceServerHost,
+                                                    progressDraftKey: draftKey
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -234,6 +242,22 @@ extension SurveysDashboardView {
             }
             downloadedSurveys = SurveyDownloadedStore.load()
             await loadSurveys()
+        }
+        .overlay {
+            if translatingSurveyID != nil {
+                ZStack {
+                    Color.black.opacity(0.25).ignoresSafeArea()
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text(localizedSurveyText("survey_translating"))
+                            .font(.subheadline)
+                            .foregroundColor(.black)
+                    }
+                    .padding(24)
+                    .background(Color.white)
+                    .cornerRadius(12)
+                }
+            }
         }
         .fullScreenCover(item: $selectedSurveyForResponse) { survey in
             SurveyResponseIntroView(
@@ -328,7 +352,7 @@ extension SurveysDashboardView {
         do {
             let surveys = try await fetchTeamSurveys()
             let completionCounts = await fetchCompletionCounts(for: surveys)
-            let translatedSurveys = await translateSurveysIfNeeded(surveys)
+            let translatedSurveys = cachedTranslationsIfAvailable(surveys)
             var loadedItems = translatedSurveys.enumerated().map { index, translatedSurvey in
                 let originalSurvey = surveys.indices.contains(index) ? surveys[index] : translatedSurvey
                 return surveyItem(

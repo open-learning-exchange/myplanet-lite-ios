@@ -97,31 +97,32 @@ extension SurveysDashboardView {
         }
         return bundle.localizedString(forKey: key, value: key, table: nil)
     }
-    func translateSurveysIfNeeded(_ surveys: [SurveyDocument]) async -> [SurveyDocument] {
-        guard surveyTranslationsEnabled,
-              aiConsentAccepted,
-              let openAIKey = openAIKey,
-              !openAIKey.isEmpty else {
-            return surveys
+    var canTranslateSurveys: Bool {
+        surveyTranslationsEnabled && aiConsentAccepted && !(openAIKey ?? "").isEmpty
+    }
+
+    /// The list never calls the AI: it only shows translations already made when a survey was opened.
+    func cachedTranslationsIfAvailable(_ surveys: [SurveyDocument]) -> [SurveyDocument] {
+        guard canTranslateSurveys else { return surveys }
+        return surveys.map { survey in
+            guard survey.languageCode?.lowercased() != appLanguage.lowercased(),
+                  let cachedSurvey = cachedTranslation(for: survey) else { return survey }
+            return cachedSurvey.mergingSurveyStructure(from: survey)
         }
+    }
 
-        var translated: [SurveyDocument] = []
-        for survey in surveys {
-            if survey.languageCode?.lowercased() == appLanguage.lowercased() {
-                translated.append(survey)
-                continue
-            }
-
-            if let cachedSurvey = cachedTranslation(for: survey) {
-                translated.append(cachedSurvey.mergingSurveyStructure(from: survey))
-                continue
-            }
-
-            let translatedSurvey = await translateSurvey(survey, apiKey: openAIKey)
-            let structuredTranslatedSurvey = translatedSurvey.mergingSurveyStructure(from: survey)
-            saveCachedTranslation(structuredTranslatedSurvey, for: survey)
-            translated.append(structuredTranslatedSurvey)
+    /// Translates one survey when the user opens it, if the option is on; the result is cached.
+    func translatedSurveyForOpening(_ displaySurvey: SurveyDocument, original: SurveyDocument) async -> SurveyDocument {
+        guard canTranslateSurveys, let openAIKey,
+              !displaySurvey.wasTranslatedWithAI,
+              original.languageCode?.lowercased() != appLanguage.lowercased() else {
+            return displaySurvey
         }
+        if let cachedSurvey = cachedTranslation(for: original) {
+            return cachedSurvey.mergingSurveyStructure(from: original)
+        }
+        let translated = await translateSurvey(original, apiKey: openAIKey).mergingSurveyStructure(from: original)
+        saveCachedTranslation(translated, for: original)
         return translated
     }
     func translateSurvey(_ survey: SurveyDocument, apiKey: String) async -> SurveyDocument {
