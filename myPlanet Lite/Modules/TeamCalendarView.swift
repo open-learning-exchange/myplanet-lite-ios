@@ -35,9 +35,10 @@ struct TeamCalendarView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        DatePicker(LocalizedStringKey("calendar_choose_date"), selection: $selectedDay, displayedComponents: .date)
-                            .datePickerStyle(.graphical)
-                            .tint(Color("button_primary"))
+                        // Like Android, days with events show a dot under the number.
+                        EventMarkedCalendar(selectedDay: $selectedDay, events: events,
+                                            tint: UIColor(named: "button_primary") ?? .tintColor)
+                            .accessibilityLabel(Text(LocalizedStringKey("calendar_choose_date")))
                         HStack {
                             Text(LocalizedStringKey("calendar_events")).font(.headline)
                             Spacer()
@@ -510,6 +511,86 @@ struct TeamEventEditorView: View {
             errorKey = meetup == nil ? "calendar_create_error" : "calendar_edit_denied"
         } catch {
             errorKey = meetup == nil ? "calendar_create_error" : "teams_error_generic"
+        }
+    }
+}
+
+/// Month calendar that marks the days with events with a dot under the number, as Android does.
+/// SwiftUI's graphical DatePicker can't mark days, so this wraps UICalendarView.
+struct EventMarkedCalendar: UIViewRepresentable {
+    @Binding var selectedDay: Date
+    let events: [TeamMeetup]
+    let tint: UIColor
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UICalendarView {
+        let view = UICalendarView()
+        view.calendar = Calendar.current
+        view.locale = Locale.current
+        view.tintColor = tint
+        view.delegate = context.coordinator
+        let selection = UICalendarSelectionSingleDate(delegate: context.coordinator)
+        selection.selectedDate = Self.components(selectedDay)
+        view.selectionBehavior = selection
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        context.coordinator.eventKeys = Self.keys(events)
+        return view
+    }
+
+    func updateUIView(_ view: UICalendarView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.parent = self
+        let keys = Self.keys(events)
+        if keys != coordinator.eventKeys {
+            coordinator.eventKeys = keys
+            view.reloadDecorations(forDateComponents: Self.visibleDays(of: view), animated: true)
+        }
+        if let selection = view.selectionBehavior as? UICalendarSelectionSingleDate {
+            let current = selection.selectedDate.flatMap { Calendar.current.date(from: $0) }
+            if current.map({ !Calendar.current.isDate($0, inSameDayAs: selectedDay) }) ?? true {
+                selection.setSelected(Self.components(selectedDay), animated: false)
+            }
+        }
+    }
+
+    private static func components(_ date: Date) -> DateComponents {
+        Calendar.current.dateComponents([.year, .month, .day], from: date)
+    }
+
+    private static func keys(_ events: [TeamMeetup]) -> [String] {
+        events.map { "\($0.id)|\($0.revision)" }.sorted()
+    }
+
+    /// The days of the month on screen, plus a week on each side for the leading and trailing days.
+    private static func visibleDays(of view: UICalendarView) -> [DateComponents] {
+        let calendar = Calendar.current
+        var month = view.visibleDateComponents
+        month.day = 1
+        guard let first = calendar.date(from: month),
+              let start = calendar.date(byAdding: .day, value: -7, to: first) else { return [] }
+        return (0..<45).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }.map(components)
+    }
+
+    final class Coordinator: NSObject, UICalendarViewDelegate, UICalendarSelectionSingleDateDelegate {
+        var parent: EventMarkedCalendar
+        var eventKeys: [String] = []
+
+        init(_ parent: EventMarkedCalendar) { self.parent = parent }
+
+        func calendarView(_ calendarView: UICalendarView, decorationFor dateComponents: DateComponents) -> UICalendarView.Decoration? {
+            var parts = dateComponents
+            parts.calendar = nil
+            guard let day = Calendar.current.date(from: parts),
+                  parent.events.contains(where: { $0.occurs(on: day) }) else { return nil }
+            return .default(color: parent.tint, size: .medium)
+        }
+
+        func dateSelection(_ selection: UICalendarSelectionSingleDate, didSelectDate dateComponents: DateComponents?) {
+            guard var parts = dateComponents else { return }
+            parts.calendar = nil
+            guard let day = Calendar.current.date(from: parts) else { return }
+            parent.selectedDay = Calendar.current.startOfDay(for: day)
         }
     }
 }
