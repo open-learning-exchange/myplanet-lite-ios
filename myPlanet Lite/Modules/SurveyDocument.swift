@@ -4,7 +4,7 @@ import PhotosUI
 import Network
 import Combine
 
-struct SurveyDocument: Codable, Identifiable {
+nonisolated struct SurveyDocument: Codable, Identifiable {
     let id: String
     let rev: String?
     let name: String

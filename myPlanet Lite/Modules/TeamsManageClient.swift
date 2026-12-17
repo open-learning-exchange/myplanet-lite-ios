@@ -277,7 +277,7 @@ struct TeamsManageClient {
 
     /// Keeps the document's fields, as Planet does, so the deletion still matches the replication
     /// selectors and reaches the parent or child planet.
-    private static func deletion(_ document: [String: Any]) -> [String: Any] {
+    nonisolated private static func deletion(_ document: [String: Any]) -> [String: Any] {
         var document = document
         document["_deleted"] = true
         return document

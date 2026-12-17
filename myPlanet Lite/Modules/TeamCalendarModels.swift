@@ -49,9 +49,9 @@ struct TeamMeetup: Identifiable {
         return nil
     }
 
-    static let weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+    nonisolated static let weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
-    static func weekday(named name: String) -> Int? {
+    nonisolated static func weekday(named name: String) -> Int? {
         weekdayNames.firstIndex { $0.caseInsensitiveCompare(name) == .orderedSame }.map { $0 + 1 }
     }
 

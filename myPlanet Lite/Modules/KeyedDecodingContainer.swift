@@ -4,7 +4,7 @@ import PhotosUI
 import Network
 import Combine
 
-extension KeyedDecodingContainer {
+nonisolated extension KeyedDecodingContainer {
     func decodeFlexibleStringIfPresent(forKey key: Key) -> String? {
         if let value = try? decodeIfPresent(String.self, forKey: key) {
             return value

@@ -158,7 +158,10 @@ final class AudioRecorderModel: NSObject, ObservableObject, AVAudioPlayerDelegat
             isRecording = true
             elapsed = 0
             timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.elapsed = self?.recorder?.currentTime ?? 0 }
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.elapsed = self.recorder?.currentTime ?? 0
+                }
             }
         } catch {
             isRecording = false

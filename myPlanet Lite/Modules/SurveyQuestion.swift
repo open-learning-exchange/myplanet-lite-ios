@@ -4,7 +4,7 @@ import PhotosUI
 import Network
 import Combine
 
-struct SurveyQuestion: Codable {
+nonisolated struct SurveyQuestion: Codable {
     let id: String?
     let body: String
     let type: String?

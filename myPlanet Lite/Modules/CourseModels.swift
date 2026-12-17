@@ -14,7 +14,7 @@ struct CoursesSession {
     }
 }
 
-struct CourseDocument: Codable, Identifiable {
+nonisolated struct CourseDocument: Codable, Identifiable {
     let id: String
     let revision: String?
     let courseTitle: String
@@ -41,14 +41,14 @@ struct CourseDocument: Codable, Identifiable {
     }
 }
 
-struct CourseAttachment: Codable {
+nonisolated struct CourseAttachment: Codable {
     let contentType: String?
     let length: Int?
     let stub: Bool?
     enum CodingKeys: String, CodingKey { case contentType = "content_type", length, stub }
 }
 
-struct CourseStep: Codable, Identifiable {
+nonisolated struct CourseStep: Codable, Identifiable {
     let id: String
     let stepTitle: String
     let description: String?
@@ -106,7 +106,7 @@ enum CoursePassStore {
     }
 }
 
-struct CourseResource: Codable, Identifiable {
+nonisolated struct CourseResource: Codable, Identifiable {
     let id: String
     let filename: String?
     let mediaType: String?
@@ -208,8 +208,8 @@ enum CourseDashboardTab: String, CaseIterable, Identifiable {
     }
 }
 
-enum OfflineCourseOrigin: String, Codable { case myCourses = "MY_COURSES"; case teamCourses = "TEAM_COURSES" }
-struct OfflineCourseManifest: Codable, Identifiable {
+nonisolated enum OfflineCourseOrigin: String, Codable { case myCourses = "MY_COURSES"; case teamCourses = "TEAM_COURSES" }
+nonisolated struct OfflineCourseManifest: Codable, Identifiable {
     let id: String
     let course: CourseDocument
     let origin: OfflineCourseOrigin

@@ -88,15 +88,20 @@ enum MediaProcessing {
         transform = transform.concatenating(CGAffineTransform(translationX: -bounds.minX, y: -bounds.minY))
         func even(_ value: CGFloat) -> CGFloat { max(2, (value / 2).rounded() * 2) }
 
-        let instruction = AVMutableVideoCompositionInstruction()
-        instruction.timeRange = CMTimeRange(start: .zero, duration: duration)
-        let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
-        layer.setTransform(transform, at: .zero)
-        instruction.layerInstructions = [layer]
-        let composition = AVMutableVideoComposition()
-        composition.instructions = [instruction]
-        composition.renderSize = CGSize(width: even(bounds.width), height: even(bounds.height))
-        composition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(frameRate > 0 ? frameRate.rounded() : 30))
+        var layerConfiguration = AVVideoCompositionLayerInstruction.Configuration(assetTrack: track)
+        layerConfiguration.setTransform(transform, at: .zero)
+        let instruction = AVVideoCompositionInstruction(configuration: .init(
+            backgroundColor: nil,
+            enablePostProcessing: true,
+            layerInstructions: [AVVideoCompositionLayerInstruction(configuration: layerConfiguration)],
+            requiredSourceSampleDataTrackIDs: [],
+            timeRange: CMTimeRange(start: .zero, duration: duration)
+        ))
+        var configuration = try await AVVideoComposition.Configuration(for: asset, prototypeInstruction: nil)
+        configuration.instructions = [instruction]
+        configuration.renderSize = CGSize(width: even(bounds.width), height: even(bounds.height))
+        configuration.frameDuration = CMTime(value: 1, timescale: CMTimeScale(frameRate > 0 ? frameRate.rounded() : 30))
+        let composition = AVVideoComposition(configuration: configuration)
 
         guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else {
             throw CocoaError(.fileWriteUnknown)

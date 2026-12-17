@@ -4,7 +4,7 @@ import PhotosUI
 import Network
 import Combine
 
-struct SurveyQuestionChoice: Codable, Identifiable, Hashable {
+nonisolated struct SurveyQuestionChoice: Codable, Identifiable, Hashable {
     let id: String
     let text: String
     let isOther: Bool
