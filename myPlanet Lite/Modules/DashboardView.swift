@@ -90,7 +90,7 @@ struct DashboardView: View {
                 HStack {
                     ForEach(mode.navItems) { item in
                         Button {
-                            selectedNavItem = item
+                            selectedNavItem = resolvedNavItem(item)
                         } label: {
                             Image(item.iconName)
                                 .resizable()
@@ -149,6 +149,10 @@ struct DashboardView: View {
         .environment(\.locale, Locale(identifier: appLanguage))
         .onAppear {
             if !mode.navItems.contains(selectedNavItem) { selectedNavItem = mode.navItems[0] }
+            selectedNavItem = resolvedNavItem(selectedNavItem)
+        }
+        .onChange(of: selectedTeamId) { _, _ in
+            selectedNavItem = resolvedNavItem(selectedNavItem)
         }
         .confirmationDialog(LocalizedStringKey("dashboard_settings_voice_batch_size_title"), isPresented: $showVoiceBatchSize, titleVisibility: .visible) {
             ForEach([10, 20, 40], id: \.self) { size in
@@ -383,22 +387,8 @@ struct DashboardView: View {
             .disabled(selectedNavItem != item)
     }
 
-    private func selectTeamHint() -> some View {
-        VStack(spacing: 12) {
-            Spacer()
-            Image("ic_groups_24")
-                .resizable()
-                .renderingMode(.template)
-                .scaledToFit()
-                .frame(width: 40, height: 40)
-                .foregroundColor(.gray)
-            Text(LocalizedStringKey("dashboard_teams_select_team_hint"))
-                .multilineTextAlignment(.center)
-                .foregroundColor(.gray)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 24)
+    private func resolvedNavItem(_ item: DashboardNavItem) -> DashboardNavItem {
+        mode == .teams && selectedTeamId.isEmpty ? .myTeams : item
     }
 
     @ViewBuilder
@@ -553,20 +543,25 @@ struct DashboardView: View {
     private var teamsContent: some View {
         ZStack {
             section(.myTeams) {
-                TeamsDashboardView(
-                    serverHost: serverHost,
-                    username: username,
-                    userPlanetCode: planetCode,
-                    authSessionCookie: authSessionCookie,
-                    sessionPassword: sessionPassword,
-                    embedded: true
-                ) {}
-            }
-            if selectedTeamId.isEmpty {
-                ForEach(DashboardMode.teams.navItems.filter { $0 != .myTeams }) { item in
-                    section(item) { selectTeamHint() }
+                VStack(spacing: 8) {
+                    if selectedTeamId.isEmpty {
+                        Text(LocalizedStringKey("dashboard_teams_select_team_hint"))
+                            .font(.subheadline)
+                            .multilineTextAlignment(.center)
+                            .foregroundColor(.gray)
+                            .padding(.horizontal, 24)
+                    }
+                    TeamsDashboardView(
+                        serverHost: serverHost,
+                        username: username,
+                        userPlanetCode: planetCode,
+                        authSessionCookie: authSessionCookie,
+                        sessionPassword: sessionPassword,
+                        embedded: true
+                    ) {}
                 }
-            } else {
+            }
+            if !selectedTeamId.isEmpty {
                 Group {
                     section(.home) {
                         VoicesDashboardView(
