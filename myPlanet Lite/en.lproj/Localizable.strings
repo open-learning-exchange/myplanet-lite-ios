@@ -473,6 +473,15 @@
 "create_enterprise_name_label" = "Enterprise name";
 "create_enterprise_public_label" = "Public enterprise";
 "create_enterprise_name_required" = "Enter an enterprise name.";
+"enterprise_join_action" = "Join enterprise";
+"enterprise_leave_action" = "Leave enterprise";
+"enterprise_join_pending" = "Join request sent";
+"enterprise_leader_badge" = "You are the enterprise leader";
+"enterprise_manage_actions" = "Enterprise options";
+"enterprise_leave_confirm_title" = "Leave enterprise?";
+"enterprise_delete_title" = "Delete enterprise?";
+"enterprise_delete_error" = "We couldn’t delete the enterprise. Try again.";
+"dashboard_enterprise_finance_actions" = "Transaction options";
 "create_enterprise_mission_label" = "Mission (optional)";
 "create_enterprise_services_label" = "Services offered (optional)";
 "create_enterprise_rules_label" = "Rules (optional)";

@@ -108,7 +108,7 @@ struct EnterprisesListView: View {
                 Task { await load() }
             }
         }
-        .alert(LocalizedStringKey("teams_delete_title"), isPresented: Binding(
+        .alert(LocalizedStringKey("enterprise_delete_title"), isPresented: Binding(
             get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }
         )) {
             Button(LocalizedStringKey("cancel"), role: .cancel) {}
@@ -118,7 +118,7 @@ struct EnterprisesListView: View {
         } message: {
             Text(String(format: String(localized: "teams_delete_message"), pendingDelete?.name ?? ""))
         }
-        .alert(LocalizedStringKey("teams_leave_confirm_title"), isPresented: Binding(
+        .alert(LocalizedStringKey("enterprise_leave_confirm_title"), isPresented: Binding(
             get: { pendingLeave != nil }, set: { if !$0 { pendingLeave = nil } }
         )) {
             Button(LocalizedStringKey("cancel"), role: .cancel) {}
@@ -161,9 +161,11 @@ struct EnterprisesListView: View {
                 if isLeader || isAdmin { manageMenu(enterprise, canEdit: isLeader) }
                 if isLeader {
                     icon("ic_crown_24")
+                        .accessibilityLabel(Text(LocalizedStringKey("enterprise_leader_badge")))
                 } else {
                     Button { pendingLeave = enterprise } label: { icon("ic_group_leave_24") }
                         .buttonStyle(.plain).disabled(busyIds.contains(enterprise.id))
+                        .accessibilityLabel(Text(LocalizedStringKey("enterprise_leave_action")))
                 }
                 if selectedId == enterprise.id {
                     Image(systemName: "checkmark.circle.fill").foregroundColor(Color("button_primary"))
@@ -172,9 +174,11 @@ struct EnterprisesListView: View {
                 if isAdmin { manageMenu(enterprise, canEdit: false) }
                 if isPending || busyIds.contains(enterprise.id) {
                     icon("ic_wait_response_24")
+                        .accessibilityLabel(Text(LocalizedStringKey("enterprise_join_pending")))
                 } else {
                     Button { Task { await join(enterprise) } } label: { icon("ic_group_join_24") }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(Text(LocalizedStringKey("enterprise_join_action")))
                 }
             }
         }
@@ -210,6 +214,7 @@ struct EnterprisesListView: View {
             Image("ic_more_vert_24").resizable().renderingMode(.template)
                 .frame(width: 24, height: 24).foregroundColor(.gray)
         }
+        .accessibilityLabel(Text(LocalizedStringKey("enterprise_manage_actions")))
     }
 
     private func select(id: String, name: String, type: String, planetCode code: String) {
@@ -278,7 +283,7 @@ struct EnterprisesListView: View {
             try await manage.archiveTeam(id: enterprise.id, communityId: community)
             if selectedId == enterprise.id { clearSelection() }
         } catch {
-            errorKey = "teams_delete_error"
+            errorKey = "enterprise_delete_error"
         }
         await load()
     }

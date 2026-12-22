@@ -352,6 +352,15 @@
 "create_enterprise_name_label" = "Nome da empresa";
 "create_enterprise_public_label" = "Empresa pública";
 "create_enterprise_name_required" = "Digite o nome da empresa.";
+"enterprise_join_action" = "Entrar na empresa";
+"enterprise_leave_action" = "Sair da empresa";
+"enterprise_join_pending" = "Solicitação de entrada enviada";
+"enterprise_leader_badge" = "Você é o líder da empresa";
+"enterprise_manage_actions" = "Opções da empresa";
+"enterprise_leave_confirm_title" = "Sair da empresa?";
+"enterprise_delete_title" = "Excluir empresa?";
+"enterprise_delete_error" = "Não foi possível excluir a empresa. Tente novamente.";
+"dashboard_enterprise_finance_actions" = "Opções da transação";
 "create_enterprise_mission_label" = "Missão (opcional)";
 "create_enterprise_services_label" = "Serviços oferecidos (opcional)";
 "create_enterprise_rules_label" = "Regras (opcional)";

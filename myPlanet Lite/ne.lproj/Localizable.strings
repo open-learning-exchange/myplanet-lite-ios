@@ -352,6 +352,15 @@
 "create_enterprise_name_label" = "उद्यमको नाम";
 "create_enterprise_public_label" = "सार्वजनिक उद्यम";
 "create_enterprise_name_required" = "उद्यमको नाम प्रविष्ट गर्नुहोस्।";
+"enterprise_join_action" = "उद्यममा सामेल हुनुहोस्";
+"enterprise_leave_action" = "उद्यम छोड्नुहोस्";
+"enterprise_join_pending" = "सामेल हुने अनुरोध पठाइयो";
+"enterprise_leader_badge" = "तपाईं उद्यमको नेता हुनुहुन्छ";
+"enterprise_manage_actions" = "उद्यम विकल्पहरू";
+"enterprise_leave_confirm_title" = "उद्यम छोड्ने?";
+"enterprise_delete_title" = "उद्यम मेटाउने?";
+"enterprise_delete_error" = "उद्यम मेटाउन सकिएन। फेरि प्रयास गर्नुहोस्।";
+"dashboard_enterprise_finance_actions" = "कारोबार विकल्पहरू";
 "create_enterprise_mission_label" = "ध्येय (वैकल्पिक)";
 "create_enterprise_services_label" = "प्रदान गरिने सेवाहरू (वैकल्पिक)";
 "create_enterprise_rules_label" = "नियमहरू (वैकल्पिक)";

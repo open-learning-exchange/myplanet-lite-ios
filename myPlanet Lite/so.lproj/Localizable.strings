@@ -352,6 +352,15 @@
 "create_enterprise_name_label" = "Magaca shirkadda";
 "create_enterprise_public_label" = "Shirkad dadweyne";
 "create_enterprise_name_required" = "Geli magaca shirkadda.";
+"enterprise_join_action" = "Ku biir shirkadda";
+"enterprise_leave_action" = "Ka bax shirkadda";
+"enterprise_join_pending" = "Codsiga ku biirista waa la diray";
+"enterprise_leader_badge" = "Adiga ayaa ah hoggaamiyaha shirkadda";
+"enterprise_manage_actions" = "Doorashooyinka shirkadda";
+"enterprise_leave_confirm_title" = "Ka bax shirkadda?";
+"enterprise_delete_title" = "Tirtir shirkadda?";
+"enterprise_delete_error" = "Lama tirtiri karin shirkadda. Isku day mar kale.";
+"dashboard_enterprise_finance_actions" = "Doorashooyinka macaamilka";
 "create_enterprise_mission_label" = "Himilada (ikhtiyaari)";
 "create_enterprise_services_label" = "Adeegyada la bixiyo (ikhtiyaari)";
 "create_enterprise_rules_label" = "Xeerarka (ikhtiyaari)";

@@ -352,6 +352,15 @@
 "create_enterprise_name_label" = "اسم المؤسسة";
 "create_enterprise_public_label" = "مؤسسة عامة";
 "create_enterprise_name_required" = "أدخل اسم المؤسسة.";
+"enterprise_join_action" = "الانضمام إلى المؤسسة";
+"enterprise_leave_action" = "مغادرة المؤسسة";
+"enterprise_join_pending" = "تم إرسال طلب الانضمام";
+"enterprise_leader_badge" = "أنت قائد المؤسسة";
+"enterprise_manage_actions" = "خيارات المؤسسة";
+"enterprise_leave_confirm_title" = "هل تريد مغادرة المؤسسة؟";
+"enterprise_delete_title" = "حذف المؤسسة؟";
+"enterprise_delete_error" = "تعذّر حذف المؤسسة. حاول مرة أخرى.";
+"dashboard_enterprise_finance_actions" = "خيارات المعاملة";
 "create_enterprise_mission_label" = "المهمة (اختياري)";
 "create_enterprise_services_label" = "الخدمات المقدمة (اختياري)";
 "create_enterprise_rules_label" = "القواعد (اختياري)";

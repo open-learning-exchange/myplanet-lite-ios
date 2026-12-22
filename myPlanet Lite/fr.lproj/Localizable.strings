@@ -352,6 +352,15 @@
 "create_enterprise_name_label" = "Nom de l’entreprise";
 "create_enterprise_public_label" = "Entreprise publique";
 "create_enterprise_name_required" = "Saisissez un nom d’entreprise.";
+"enterprise_join_action" = "Rejoindre l’entreprise";
+"enterprise_leave_action" = "Quitter l’entreprise";
+"enterprise_join_pending" = "Demande envoyée";
+"enterprise_leader_badge" = "Vous êtes le responsable de l’entreprise";
+"enterprise_manage_actions" = "Options de l’entreprise";
+"enterprise_leave_confirm_title" = "Quitter l’entreprise ?";
+"enterprise_delete_title" = "Supprimer l’entreprise ?";
+"enterprise_delete_error" = "Impossible de supprimer l’entreprise. Réessayez.";
+"dashboard_enterprise_finance_actions" = "Options de la transaction";
 "create_enterprise_mission_label" = "Mission (facultatif)";
 "create_enterprise_services_label" = "Services proposés (facultatif)";
 "create_enterprise_rules_label" = "Règles (facultatif)";

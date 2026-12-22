@@ -174,6 +174,7 @@ struct EnterpriseFinanceView: View {
                         Image("ic_more_vert_24").resizable().renderingMode(.template)
                             .frame(width: 22, height: 22).foregroundColor(.gray)
                     }
+                    .accessibilityLabel(Text(LocalizedStringKey("dashboard_enterprise_finance_actions")))
                 }
             }
         }

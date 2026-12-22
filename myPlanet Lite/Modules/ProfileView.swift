@@ -144,7 +144,10 @@ struct ProfileView: View {
             updated.fields["_rev"] = .string(result.rev); document = updated
             ProfileCache.save(updated, avatar: avatarData, username: username)
             dashboardAvatar = avatarData?.base64EncodedString() ?? ""
-            dashboardName = [firstName, middleName, lastName].filter { !$0.isEmpty }.joined(separator: " ")
+            dashboardName = [firstName, middleName, lastName]
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .joined(separator: " ")
             message = NSLocalizedString("profile_updated", comment: "")
         } catch ProfileClientError.conflict {
             await load(); message = ProfileClientError.conflict.localizedDescription
