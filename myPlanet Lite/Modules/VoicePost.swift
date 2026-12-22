@@ -11,7 +11,7 @@ struct VoicePost: Identifiable {
     let displayName: String
     let username: String
     let timestamp: Date?
-    let commentCount: Int
+    var commentCount: Int
     let docType: String?
     let createdOn: String?
     var originalDocument: VoiceDocument

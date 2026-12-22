@@ -99,7 +99,9 @@ extension VoiceDetailView {
 
         let requestBody: [String: Any] = [
             "selector": ["replyTo": post.id],
-            "sort": [["time": "asc"]]
+            "sort": [["time": "asc"]],
+            // Without a limit CouchDB returns only the 25 oldest replies.
+            "limit": 1000
         ]
 
         guard let bodyData = try? JSONSerialization.data(withJSONObject: requestBody) else { return }
@@ -143,6 +145,7 @@ extension VoiceDetailView {
                     originalDocument: doc
                 )
             }
+            onCommentCountChanged(post.id, comments.count)
         } catch {
         }
     }

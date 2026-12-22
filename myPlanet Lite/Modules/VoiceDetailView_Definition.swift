@@ -13,6 +13,7 @@ struct VoiceDetailView: View {
     let onShare: (VoicePost) -> Void
     let onDelete: (VoicePost) -> Void
     let onEdited: (VoicePost) -> Void
+    let onCommentCountChanged: (String, Int) -> Void
     @Environment(\.dismiss) var dismiss
     @State var comments: [VoicePost] = []
     @State var isLoading = false

@@ -160,6 +160,9 @@ extension VoicesDashboardView {
                 },
                 onEdited: { updated in
                     applyEditedVoice(updated)
+                },
+                onCommentCountChanged: { voiceID, count in
+                    applyCommentCount(count, to: voiceID)
                 }
             )
         }
@@ -180,7 +183,16 @@ extension VoicesDashboardView {
     func refreshVoices() async {
         refreshCounter += 1
     }
-    func applyEditedVoice(_ updated: VoicePost) {
+    func applyCommentCount(_ count: Int, to voiceID: String) {
+        knownCommentCounts[voiceID] = count
+        if let index = voices.firstIndex(where: { $0.id == voiceID }) {
+            voices[index].commentCount = count
+        }
+    }
+    func applyEditedVoice(_ edited: VoicePost) {
+        var updated = edited
+        // The editor returns the count the voice had when it was opened.
+        updated.commentCount = knownCommentCounts[edited.id] ?? edited.commentCount
         if let index = voices.firstIndex(where: { $0.id == updated.id }) {
             voices[index] = updated
         }
@@ -221,6 +233,7 @@ extension VoicesDashboardView {
     }
     @MainActor
     func refreshVoicesLogic() async {
+        loadGeneration += 1
         isLoading = false
         voices = []
         skip = 0
@@ -316,8 +329,11 @@ extension VoicesDashboardView {
         guard !isLoading, canLoadMore else { return }
         if isCommunity && !hasRequirements { return }
 
+        let generation = loadGeneration
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            if generation == loadGeneration { isLoading = false }
+        }
 
         // Android's settings drawer lets the user choose 10, 20 or 40 voices per page.
         let stored = UserDefaults.standard.integer(forKey: "voice_page_size")
@@ -327,6 +343,9 @@ extension VoicesDashboardView {
         appLog("[Voices] load start source=\(source.rawValue) team=\(selectedTeamName) skip=\(requestedSkip)")
         let (fetchedVoices, serverCount) = await fetchVoices(skip: requestedSkip, limit: pageSize)
         appLog("[Voices] fetch end skip=\(requestedSkip) server=\(serverCount) visible=\(fetchedVoices.count) elapsed=\(String(format: "%.2f", Date().timeIntervalSince(startedAt)))s")
+
+        // A refresh started while this load was running: its result is the valid one.
+        guard generation == loadGeneration, !Task.isCancelled else { return }
 
         guard serverCount > 0 else {
             canLoadMore = false

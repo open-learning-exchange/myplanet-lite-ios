@@ -101,10 +101,11 @@ extension VoicesDashboardView {
 
             let serverCount = decoded.docs.count
             let postIds = decoded.docs.map { $0.id }
-            var replyCounts: [String: Int] = [:]
 
-            if !postIds.isEmpty {
-                replyCounts = await fetchCommentCounts(for: postIds)
+            if !postIds.isEmpty, let replyCounts = await fetchCommentCounts(for: postIds) {
+                for id in postIds {
+                    knownCommentCounts[id] = replyCounts[id, default: 0]
+                }
             }
 
             let posts: [VoicePost] = decoded.docs.compactMap { doc in
@@ -132,7 +133,7 @@ extension VoicesDashboardView {
                     displayName: displayName,
                     username: username,
                     timestamp: timestamp,
-                    commentCount: replyCounts[doc.id, default: 0],
+                    commentCount: knownCommentCounts[doc.id, default: 0],
                     docType: doc.docType,
                     createdOn: doc.createdOn,
                     originalDocument: doc
@@ -146,10 +147,11 @@ extension VoicesDashboardView {
             return ([], 0)
         }
     }
+    /// Returns nil when the counts could not be read, which is not the same as having no replies.
     @MainActor
-    func fetchCommentCounts(for postIds: [String]) async -> [String: Int] {
+    func fetchCommentCounts(for postIds: [String]) async -> [String: Int]? {
         let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
-        guard let url = URL(string: "\(baseHost)db/news/_find") else { return [:] }
+        guard let url = URL(string: "\(baseHost)db/news/_find") else { return nil }
 
         let requestBody: [String: Any] = [
             "selector": ["replyTo": ["$in": postIds]],
@@ -157,7 +159,7 @@ extension VoicesDashboardView {
             "limit": 1000
         ]
 
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: requestBody) else { return [:] }
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: requestBody) else { return nil }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -179,7 +181,8 @@ extension VoicesDashboardView {
                 }
             }
         } catch {
-            return [:]
+            appLog("[Voices] reply counts request failed: \(error.localizedDescription)")
+            return nil
         }
     }
     func messageView(for voice: VoicePost) -> some View {
