@@ -42,24 +42,29 @@ extension TeamsDashboardView {
                         LazyVStack(alignment: .leading, spacing: 16) {
                             ForEach(teams) { team in
                                 HStack(spacing: 16) {
-                                    teamAvatar(for: team)
+                                    // Tapping the avatar, the name or the empty part of the row selects the team.
+                                    HStack(spacing: 16) {
+                                        teamAvatar(for: team)
 
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(team.name)
-                                            .font(.headline)
-                                            .foregroundColor(.black)
-                                        HStack(spacing: 4) {
-                                            Text("\(team.memberCount)")
-                                            Text(LocalizedStringKey("teams_members_label"))
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(team.name)
+                                                .font(.headline)
+                                                .foregroundColor(.black)
+                                            HStack(spacing: 4) {
+                                                Text("\(team.memberCount)")
+                                                Text(LocalizedStringKey("teams_members_label"))
+                                            }
+                                            .font(.subheadline)
+                                            .foregroundColor(.gray)
                                         }
-                                        .font(.subheadline)
-                                        .foregroundColor(.gray)
-                                    }
 
-                                    Spacer()
+                                        Spacer()
+                                    }
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { selectTeam(team) }
+                                    .accessibilityAddTraits(.isButton)
 
                                     HStack(spacing: 8) {
-                                        manageMenu(for: editTarget(for: team), isLeader: team.isLeader)
                                         Button {
                                             guard !team.isLeader else { return }
                                             pendingLeaveTeam = team
@@ -73,24 +78,7 @@ extension TeamsDashboardView {
                                         }
                                         .buttonStyle(.plain)
                                         Button {
-                                            let isNewSelection = selectedTeamId != team.id
-                                            selectedTeamId = team.id
-                                            selectedTeamName = team.name
-                                            selectedTeamType = team.teamType ?? ""
-                                            selectedTeamPlanetCode = team.teamPlanetCode ?? ""
-                                            if isNewSelection {
-                                                Task {
-                                                    await TeamActivityLogger.recordVisit(
-                                                        writer: PlanetDocumentWriter(
-                                                            baseURL: serverHost, username: authUsername,
-                                                            password: authPassword, sessionCookie: authSessionCookie
-                                                        ),
-                                                        teamId: team.id, teamName: team.name, teamType: team.teamType,
-                                                        teamPlanetCode: team.teamPlanetCode,
-                                                        planetCode: planetCode, parentCode: planetParentCode
-                                                    )
-                                                }
-                                            }
+                                            selectTeam(team)
                                         } label: {
                                             Image(selectedTeamId == team.id ? "Icon_Team_Selected" : "Icon_Team_Marker")
                                                 .resizable()
@@ -100,6 +88,7 @@ extension TeamsDashboardView {
                                                 .foregroundColor(.gray)
                                         }
                                         .buttonStyle(.plain)
+                                        manageMenu(for: editTarget(for: team), isLeader: team.isLeader)
                                     }
                                 }
                                 .padding(.vertical, 4)
@@ -126,8 +115,6 @@ extension TeamsDashboardView {
 
                                         Spacer()
 
-                                        manageMenu(for: editTarget(for: team), isLeader: false)
-
                                         Button {
                                             guard !isJoinPending(for: team.id) else { return }
                                             Task {
@@ -142,6 +129,8 @@ extension TeamsDashboardView {
                                                 .foregroundColor(.gray)
                                         }
                                         .buttonStyle(.plain)
+
+                                        manageMenu(for: editTarget(for: team), isLeader: false)
                                     }
                                     .padding(.vertical, 4)
                                 }
@@ -516,6 +505,27 @@ extension TeamsDashboardView {
             return
         }
     }
+    /// Marks the team as the selected one; tapping the marker, the name or the row all call this.
+    func selectTeam(_ team: TeamSummary) {
+        let isNewSelection = selectedTeamId != team.id
+        selectedTeamId = team.id
+        selectedTeamName = team.name
+        selectedTeamType = team.teamType ?? ""
+        selectedTeamPlanetCode = team.teamPlanetCode ?? ""
+        guard isNewSelection else { return }
+        Task {
+            await TeamActivityLogger.recordVisit(
+                writer: PlanetDocumentWriter(
+                    baseURL: serverHost, username: authUsername,
+                    password: authPassword, sessionCookie: authSessionCookie
+                ),
+                teamId: team.id, teamName: team.name, teamType: team.teamType,
+                teamPlanetCode: team.teamPlanetCode,
+                planetCode: planetCode, parentCode: planetParentCode
+            )
+        }
+    }
+
     func isJoinPending(for teamId: String) -> Bool {
         pendingJoinTeamIds.contains(teamId) && !recentlyLeftTeamIds.contains(teamId)
     }
