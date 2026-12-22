@@ -470,6 +470,9 @@
 "dashboard_enterprise_tasks_cannot_complete" = "Task cannot be completed";
 "dashboard_enterprise_tasks_pending_checklist" = "Complete all pending checklist items before completing this task.";
 "create_enterprise_title" = "Create enterprise";
+"create_enterprise_name_label" = "Enterprise name";
+"create_enterprise_public_label" = "Public enterprise";
+"create_enterprise_name_required" = "Enter an enterprise name.";
 "create_enterprise_mission_label" = "Mission (optional)";
 "create_enterprise_services_label" = "Services offered (optional)";
 "create_enterprise_rules_label" = "Rules (optional)";

@@ -349,6 +349,9 @@
 "dashboard_enterprise_tasks_cannot_complete" = "Impossible de terminer la tâche";
 "dashboard_enterprise_tasks_pending_checklist" = "Terminez tous les éléments en attente avant de terminer cette tâche.";
 "create_enterprise_title" = "Créer une entreprise";
+"create_enterprise_name_label" = "Nom de l’entreprise";
+"create_enterprise_public_label" = "Entreprise publique";
+"create_enterprise_name_required" = "Saisissez un nom d’entreprise.";
 "create_enterprise_mission_label" = "Mission (facultatif)";
 "create_enterprise_services_label" = "Services proposés (facultatif)";
 "create_enterprise_rules_label" = "Règles (facultatif)";

@@ -349,6 +349,9 @@
 "dashboard_enterprise_tasks_cannot_complete" = "कार्य पूरा गर्न सकिँदैन";
 "dashboard_enterprise_tasks_pending_checklist" = "यो कार्य पूरा गर्नुअघि सबै बाँकी सूची वस्तुहरू पूरा गर्नुहोस्।";
 "create_enterprise_title" = "उद्यम सिर्जना गर्नुहोस्";
+"create_enterprise_name_label" = "उद्यमको नाम";
+"create_enterprise_public_label" = "सार्वजनिक उद्यम";
+"create_enterprise_name_required" = "उद्यमको नाम प्रविष्ट गर्नुहोस्।";
 "create_enterprise_mission_label" = "ध्येय (वैकल्पिक)";
 "create_enterprise_services_label" = "प्रदान गरिने सेवाहरू (वैकल्पिक)";
 "create_enterprise_rules_label" = "नियमहरू (वैकल्पिक)";

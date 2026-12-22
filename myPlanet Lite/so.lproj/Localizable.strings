@@ -349,6 +349,9 @@
 "dashboard_enterprise_tasks_cannot_complete" = "Hawsha lama dhammaystiri karo";
 "dashboard_enterprise_tasks_pending_checklist" = "Dhammaystir dhammaan qodobada harsan ka hor intaadan hawshan dhammaystirin.";
 "create_enterprise_title" = "Abuur shirkad";
+"create_enterprise_name_label" = "Magaca shirkadda";
+"create_enterprise_public_label" = "Shirkad dadweyne";
+"create_enterprise_name_required" = "Geli magaca shirkadda.";
 "create_enterprise_mission_label" = "Himilada (ikhtiyaari)";
 "create_enterprise_services_label" = "Adeegyada la bixiyo (ikhtiyaari)";
 "create_enterprise_rules_label" = "Xeerarka (ikhtiyaari)";

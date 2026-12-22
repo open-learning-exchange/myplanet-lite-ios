@@ -35,7 +35,7 @@ struct TeamEditorView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField(LocalizedStringKey("teams_name_label"), text: $name)
+                    TextField(LocalizedStringKey(enterprise ? "create_enterprise_name_label" : "teams_name_label"), text: $name)
                     TextField(LocalizedStringKey(enterprise ? "create_enterprise_mission_label" : "teams_description_label"), text: $description, axis: .vertical)
                         .lineLimit(3...8)
                     if enterprise {
@@ -44,7 +44,7 @@ struct TeamEditorView: View {
                         TextField(LocalizedStringKey("create_enterprise_rules_label"), text: $rules, axis: .vertical)
                             .lineLimit(2...6)
                     }
-                    Toggle(LocalizedStringKey("teams_public_label"), isOn: $isPublic)
+                    Toggle(LocalizedStringKey(enterprise ? "create_enterprise_public_label" : "teams_public_label"), isOn: $isPublic)
                 }
                 Section {
                     PhotosPicker(selection: $photoItem, matching: .images) {
@@ -154,11 +154,12 @@ struct TeamEditorView: View {
         } catch let error as TeamsManageError {
             switch error {
             case .duplicateName where enterprise: errorKey = "create_enterprise_duplicate_name"
+            case .missingName where enterprise: errorKey = "create_enterprise_name_required"
             case .duplicateName, .missingName: errorKey = error.errorDescription
             default: errorKey = target == nil ? (enterprise ? "create_enterprise_error" : "teams_create_error") : "teams_error_generic"
             }
         } catch {
-            errorKey = target == nil ? "teams_create_error" : "teams_error_generic"
+            errorKey = target == nil ? (enterprise ? "create_enterprise_error" : "teams_create_error") : "teams_error_generic"
         }
     }
 }

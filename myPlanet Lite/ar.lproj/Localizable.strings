@@ -349,6 +349,9 @@
 "dashboard_enterprise_tasks_cannot_complete" = "لا يمكن إكمال المهمة";
 "dashboard_enterprise_tasks_pending_checklist" = "أكمل جميع عناصر القائمة المعلقة قبل إكمال هذه المهمة.";
 "create_enterprise_title" = "إنشاء مؤسسة";
+"create_enterprise_name_label" = "اسم المؤسسة";
+"create_enterprise_public_label" = "مؤسسة عامة";
+"create_enterprise_name_required" = "أدخل اسم المؤسسة.";
 "create_enterprise_mission_label" = "المهمة (اختياري)";
 "create_enterprise_services_label" = "الخدمات المقدمة (اختياري)";
 "create_enterprise_rules_label" = "القواعد (اختياري)";
