@@ -191,7 +191,6 @@ extension VoicesDashboardView {
     }
     func applyEditedVoice(_ edited: VoicePost) {
         var updated = edited
-        // The editor returns the count the voice had when it was opened.
         updated.commentCount = knownCommentCounts[edited.id] ?? edited.commentCount
         if let index = voices.firstIndex(where: { $0.id == updated.id }) {
             voices[index] = updated
@@ -202,7 +201,6 @@ extension VoicesDashboardView {
     }
     var draggableFAB: some View {
         Button {
-            // The composer reads the feed it posts to from this setting.
             UserDefaults.standard.set(source.rawValue, forKey: "voices_source")
             showAddVoice = true
         } label: {
@@ -256,7 +254,6 @@ extension VoicesDashboardView {
         let authorInfo = "\(post.displayName) (@\(post.username))"
         let header = dateString.isEmpty ? authorInfo : "\(authorInfo) - \(dateString)"
 
-        // Remove markdown image syntax from the message for the shared text
         var cleanMessage = post.message
         let pattern = "!\\[]\\(([^\\)]+)\\)"
         if let regex = try? NSRegularExpression(pattern: pattern) {
@@ -281,17 +278,14 @@ extension VoicesDashboardView {
 
         let activityVC = UIActivityViewController(activityItems: items, applicationActivities: nil)
 
-        // Find the active window scene and its root view controller to present the share sheet
         if let windowScene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene ?? UIApplication.shared.connectedScenes.first as? UIWindowScene,
            let rootVC = windowScene.windows.first(where: { $0.isKeyWindow })?.rootViewController ?? windowScene.windows.first?.rootViewController {
 
-            // Find the top-most view controller to present the share sheet correctly
             var topVC = rootVC
             while let presentedVC = topVC.presentedViewController {
                 topVC = presentedVC
             }
 
-            // iPad support for popovers
             if let popover = activityVC.popoverPresentationController {
                 popover.sourceView = topVC.view
                 popover.sourceRect = CGRect(x: topVC.view.bounds.width / 2, y: topVC.view.bounds.height / 2, width: 0, height: 0)
@@ -335,7 +329,6 @@ extension VoicesDashboardView {
             if generation == loadGeneration { isLoading = false }
         }
 
-        // Android's settings drawer lets the user choose 10, 20 or 40 voices per page.
         let stored = UserDefaults.standard.integer(forKey: "voice_page_size")
         let pageSize = [10, 20, 40].contains(stored) ? stored : 20
         let requestedSkip = skip
@@ -344,7 +337,6 @@ extension VoicesDashboardView {
         let (fetchedVoices, serverCount) = await fetchVoices(skip: requestedSkip, limit: pageSize)
         appLog("[Voices] fetch end skip=\(requestedSkip) server=\(serverCount) visible=\(fetchedVoices.count) elapsed=\(String(format: "%.2f", Date().timeIntervalSince(startedAt)))s")
 
-        // A refresh started while this load was running: its result is the valid one.
         guard generation == loadGeneration, !Task.isCancelled else { return }
 
         guard serverCount > 0 else {
@@ -363,14 +355,9 @@ extension VoicesDashboardView {
 
         if !newVoices.isEmpty {
             voices.append(contentsOf: newVoices)
-            // Image downloads must never keep the feed spinner active. Cells display
-            // placeholders and update independently when their authenticated images arrive.
             Task { await cacheImagesForVoices(newVoices) }
         }
 
-        // A short page is the definitive end. A full page containing only IDs that
-        // were already shown indicates a non-advancing/unstable server result, so it
-        // must also stop instead of retriggering forever from the last visible row.
         canLoadMore = serverCount == pageSize && !newVoices.isEmpty
         lastLoadTriggerVoiceID = canLoadMore ? nil : voices.last?.id
         appLog("[Voices] load finish added=\(newVoices.count) total=\(voices.count) canLoadMore=\(canLoadMore)")

@@ -18,12 +18,10 @@ extension VoiceDetailView {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        // Main Post
                         mainPostSection
 
                         Divider()
 
-                        // Comments Section
                         VStack(alignment: .leading, spacing: 16) {
                             Text(LocalizedStringKey("voices_comments_title"))
                                 .font(.headline)

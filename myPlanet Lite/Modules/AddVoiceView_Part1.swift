@@ -268,7 +268,6 @@ extension AddVoiceView {
             }
             viewIn = [entry]
         }
-        // Android posts enterprise voices with the enterprise's type and planet.
         let messageType = isEnterprise ? (selectedEnterpriseType.isEmpty ? "sync" : selectedEnterpriseType) : "sync"
         let messagePlanetCode = isEnterprise && !selectedEnterprisePlanetCode.isEmpty ? selectedEnterprisePlanetCode : planetCode
 

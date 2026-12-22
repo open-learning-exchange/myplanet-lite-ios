@@ -10,6 +10,7 @@ final class CoursesDashboardViewModel: ObservableObject {
     @Published var tags: [CourseTag] = []
     @Published var selectedTagId: String?
     @Published var progress: [String: Int] = [:]
+    @Published var ratings: [String: Double] = [:]
     @Published var offline: [OfflineCourseManifest] = []
     @Published var isLoading = false
     @Published var isLoadingPage = false
@@ -54,6 +55,7 @@ final class CoursesDashboardViewModel: ObservableObject {
             tags = data.tags; progress = data.progress
             await syncPendingProgress(courses: offline.map(\.course) + data.mine + data.team)
             hasMore = data.all.count == 20
+            await loadRatings(courses: data.mine + data.all + data.team)
         } catch { errorKey = (error as? CoursesAPIError)?.errorDescription ?? "courses_error_server" }
         isLoading = false
     }
@@ -67,6 +69,7 @@ final class CoursesDashboardViewModel: ObservableObject {
             let existing = Set(available.map(\.id))
             available.append(contentsOf: page.filter { !existing.contains($0.id) })
             hasMore = page.count == 20
+            Task { await loadRatings(courses: page) }
         } catch { errorKey = (error as? CoursesAPIError)?.errorDescription ?? "courses_error_server" }
         isLoadingPage = false
     }
@@ -88,7 +91,9 @@ final class CoursesDashboardViewModel: ObservableObject {
             } else {
                 let origin: OfflineCourseOrigin = selectedTab == .team ? .teamCourses : .myCourses
                 try await OfflineCoursesStore.shared.download(
-                    course: course, origin: origin, client: repository.client
+                    course: course, origin: origin, client: repository.client,
+                    averageRating: ratings[course.id],
+                    completedStep: mine.contains { $0.id == course.id } ? completedStep(for: course) : nil
                 )
             }
             offline = await OfflineCoursesStore.shared.manifests()
@@ -107,18 +112,33 @@ final class CoursesDashboardViewModel: ObservableObject {
         }
     }
 
-    func percentage(for course: CourseDocument) -> Int {
-        guard !course.steps.isEmpty else { return 0 }
+    private func loadRatings(courses: [CourseDocument]) async {
+        let ids = Array(Set(courses.map(\.id)))
+        guard let fetched = try? await repository.client.averageRatings(courseIds: ids) else { return }
+        for id in ids { ratings[id] = fetched[id] }
+    }
+
+    func averageRating(for course: CourseDocument) -> Double? {
+        isOffline ? offlineManifest(for: course)?.averageRating : ratings[course.id]
+    }
+
+    func percentage(for course: CourseDocument) -> Int? {
+        guard !course.steps.isEmpty else { return nil }
+        if isOffline && offlineManifest(for: course)?.completedStep == nil { return nil }
         let step = completedStep(for: course)
         return min(max(Int((Double(step) / Double(course.steps.count)) * 100), 0), 100)
     }
 
     func completedStep(for course: CourseDocument) -> Int {
-        let step = max(progress[course.id] ?? 0, pendingSteps(courseId: course.id).keys.max() ?? 0)
+        let known = isOffline ? offlineManifest(for: course)?.completedStep : progress[course.id]
+        let step = max(known ?? 0, pendingSteps(courseId: course.id).keys.max() ?? 0)
         return min(max(step, 0), course.steps.count)
     }
 
-    /// Steps the user already passed in this course, from the device and the server.
+    private func offlineManifest(for course: CourseDocument) -> OfflineCourseManifest? {
+        offline.first { $0.id == course.id }
+    }
+
     func passedSteps(for course: CourseDocument) async -> Set<Int> {
         let userId = repository.client.session.userId
         var steps = CoursePassStore.passedSteps(userId: userId, courseId: course.id)
@@ -130,8 +150,6 @@ final class CoursesDashboardViewModel: ObservableObject {
         return steps
     }
 
-    /// Saves the progress document of one step. `passed` is true when the step has no exam or
-    /// its exam was just passed. Offline, the step waits on the device until the next load.
     func saveProgress(course: CourseDocument, step: Int, passed: Bool) async {
         if passed && course.steps.indices.contains(step - 1) && course.steps[step - 1].requiresPass {
             CoursePassStore.add(userId: repository.client.session.userId, courseId: course.id, steps: [step])

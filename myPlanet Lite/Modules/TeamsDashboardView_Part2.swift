@@ -5,7 +5,6 @@ import Network
 import Combine
 
 extension TeamsDashboardView {
-    /// The signed-in user's credentials; "remember me" may be off, so the stored ones can be empty.
     var authUsername: String { username.isEmpty ? rememberedUsername : username }
     var authPassword: String { sessionPassword.isEmpty ? rememberedPassword : sessionPassword }
 
@@ -16,7 +15,6 @@ extension TeamsDashboardView {
         )
     }
 
-    /// Planet's community id, used to remove the team's link from the community page.
     var communityId: String? {
         planetCode.isEmpty || planetParentCode.isEmpty ? nil : "\(planetCode)@\(planetParentCode)"
     }
@@ -43,8 +41,6 @@ extension TeamsDashboardView {
         )
     }
 
-    /// The leader edits and deletes the team; a super admin can delete any team, even one they do
-    /// not belong to. Like Planet web, editing stays with the leader.
     @ViewBuilder
     func manageMenu(for target: TeamEditTarget, isLeader: Bool) -> some View {
         let canEdit = isLeader

@@ -45,7 +45,6 @@ struct ProfileView: View {
         }
     }
 
-    /// Planet may store "Female", "female" or the translated word; anything else stays unselected, as on Android.
     private static func normalizedGender(_ stored: String) -> String {
         let value = stored.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         for option in ["female", "male", "other"] {
@@ -71,8 +70,6 @@ struct ProfileView: View {
                 TextField("profile_first_name", text: $firstName)
                 TextField("profile_middle_name", text: $middleName)
                 TextField("profile_last_name", text: $lastName)
-                // Same drop-down as the language. The empty choice keeps a profile with no
-                // gender saved from showing a blank value.
                 Picker("profile_gender", selection: $gender) {
                     if gender.isEmpty { Text(verbatim: "—").tag("") }
                     Text("profile_gender_female").tag("female")

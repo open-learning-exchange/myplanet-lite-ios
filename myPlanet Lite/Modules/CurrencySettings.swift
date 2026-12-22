@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Android's currency format for enterprise finances: currency, symbol, thousands and decimal
-/// separators. Planet's default currency is the quetzal (GTQ, "Q").
 struct CurrencySettings: Equatable {
     var code: String
     var symbol: String
@@ -54,7 +52,6 @@ struct CurrencySettings: Equatable {
         return "\(sign)\(symbol)\(groups.joined(separator: grouping))\(decimal)\(parts.count > 1 ? String(parts[1]) : "00")"
     }
 
-    /// The shortest symbol any region uses for the currency, like Android.
     static func preferredSymbol(_ code: String) -> String {
         if code == defaultCode { return "Q" }
         var best: String?
@@ -68,7 +65,6 @@ struct CurrencySettings: Equatable {
     }
 }
 
-/// The settings drawer's currency dialog.
 struct CurrencySettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var settings = CurrencySettings.load()

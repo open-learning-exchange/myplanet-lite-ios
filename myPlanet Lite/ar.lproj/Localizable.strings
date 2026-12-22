@@ -435,7 +435,6 @@
 "dashboard_resources_rotate_left" = "تدوير لليسار";
 "dashboard_resources_rotate_right" = "تدوير لليمين";
 
-/* Members, courses, surveys and profile */
 "team_members_title" = "أعضاء الفريق";
 "team_members_select_team" = "اختر فريقًا افتراضيًا لعرض أعضائه.";
 "team_members_offline" = "أعضاء الفريق غير متاحين دون اتصال.";

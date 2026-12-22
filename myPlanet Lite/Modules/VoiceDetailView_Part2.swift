@@ -100,7 +100,6 @@ extension VoiceDetailView {
         let requestBody: [String: Any] = [
             "selector": ["replyTo": post.id],
             "sort": [["time": "asc"]],
-            // Without a limit CouchDB returns only the 25 oldest replies.
             "limit": 1000
         ]
 

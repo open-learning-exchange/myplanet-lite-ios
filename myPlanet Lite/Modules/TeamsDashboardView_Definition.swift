@@ -11,7 +11,6 @@ struct TeamsDashboardView: View {
     let userPlanetCode: String
     let authSessionCookie: String
     var sessionPassword = ""
-    /// Shown as the "My teams" section of the teams dashboard, without the back button.
     var embedded = false
     let onBack: () -> Void
     @AppStorage("remembered_username") var rememberedUsername = ""

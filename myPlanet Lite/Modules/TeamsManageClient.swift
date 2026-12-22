@@ -12,20 +12,12 @@ enum TeamsManageError: LocalizedError {
     }
 }
 
-/// Cover image picked for a team. It is sent inline as a CouchDB attachment and referenced through
-/// the team document's `coverFileName`, the same contract used by Planet web and myPlanet.
 struct TeamCoverImage {
     let fileName: String
     let data: Data
     var contentType = "image/jpeg"
 }
 
-/// Creates, edits and deletes teams, following myPlanet Lite for Android.
-/// - Edits read the latest team document first, so fields this app does not know survive.
-/// - "Delete" works like Planet's `archiveTeam` (`status: archived`) plus `deleteCommunityLink`, and
-///   also clears what hangs from the team (events, own surveys and their answers, team voices,
-///   private resources, memberships, requests and resource links). Deleted documents keep their
-///   fields so the deletion replicates to the parent planet like Planet's.
 struct TeamsManageClient {
     let baseURL: String
     let username: String
@@ -40,10 +32,6 @@ struct TeamsManageClient {
         username.lowercased().hasPrefix("org.couchdb.user:") ? username : "org.couchdb.user:\(username)"
     }
 
-    // MARK: Create
-
-    /// Creates a team, or an enterprise with `type` "enterprise", `teamType` "sync", and its
-    /// services and rules, as Android's create dialog does.
     func createTeam(
         name rawName: String, description: String, isPublic: Bool,
         planetCode: String, parentCode: String, cover: TeamCoverImage?,
@@ -79,8 +67,6 @@ struct TeamsManageClient {
         return teamId
     }
 
-    // MARK: Edit
-
     func updateTeam(
         id: String, name rawName: String, description: String, isPublic: Bool, cover: TeamCoverImage?,
         services: String? = nil, rules: String? = nil
@@ -108,8 +94,6 @@ struct TeamsManageClient {
         _ = try await object(path: "db/teams", method: "POST", body: team)
     }
 
-    // MARK: Delete
-
     func archiveTeam(id: String, communityId: String?) async throws {
         var team = try await fetchTeam(id: id)
         try await removeContent(teamId: id)
@@ -120,7 +104,6 @@ struct TeamsManageClient {
         ])
         if let communityId, !communityId.isEmpty {
             let type = (team["type"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "team"
-            // Best effort, like Planet: the team is already archived even if the link stays.
             try? await deleteAll(db: "teams", selector: [
                 "teamId": communityId, "docType": "link", "route": "/\(type)s/view/\(id)"
             ])
@@ -129,8 +112,6 @@ struct TeamsManageClient {
 
     private func removeContent(teamId: String) async throws {
         try await deleteAll(db: "meetups", selector: ["link.teams": teamId])
-        // The team's own surveys and their answers. Adopted copies (sourceSurveyId) are kept,
-        // because the source survey's results still read their answers.
         try await repeatUntilEmpty(db: "exams", selector: [
             "teamId": teamId, "type": "survey", "sourceSurveyId": ["$exists": false]
         ]) { surveys in
@@ -141,7 +122,6 @@ struct TeamsManageClient {
             }
             try await bulk(db: "exams", docs: surveys.map(Self.deletion))
         }
-        // Voices posted in the team. A voice also shared elsewhere only loses the team.
         try await repeatUntilEmpty(db: "news", selector: ["$or": [
             ["viewableBy": "teams", "viewableId": teamId],
             ["viewIn": ["$elemMatch": ["_id": teamId, "section": "teams"]]]
@@ -165,11 +145,6 @@ struct TeamsManageClient {
         return post
     }
 
-    // MARK: Permissions
-
-    /// Planet's super admin rule: `isUserAdmin` on the user document, or the `_admin` / `manager`
-    /// role on that document or on the CouchDB session. Each source is tried on its own because a
-    /// server may refuse one of them.
     func hasAdminRights() async -> Bool {
         if let session = try? await object(path: "db/_session", method: "GET", body: nil),
            let roles = (session["userCtx"] as? [String: Any])?["roles"] as? [String],
@@ -191,11 +166,6 @@ struct TeamsManageClient {
             || (user["roles"] as? [String] ?? []).contains(where: { adminRoles.contains($0) })
     }
 
-    // MARK: Join requests
-
-    /// Copies the user's profile image into the `attachments` database, as Planet's
-    /// `UserService.addImageForReplication` does, so a sync team's leaders on another planet can
-    /// see who is asking to join. Returns false when there was nothing to replicate.
     @discardableResult
     func replicateProfileImage() async throws -> Bool {
         let user: [String: Any]
@@ -219,13 +189,9 @@ struct TeamsManageClient {
         return true
     }
 
-    // MARK: Cover
-
     func coverData(teamId: String, fileName: String) async throws -> Data {
         try await send(path: "db/teams/\(Self.segment(teamId))/\(Self.segment(fileName))", method: "GET", body: nil)
     }
-
-    // MARK: CouchDB helpers
 
     func fetchTeam(id: String) async throws -> [String: Any] {
         guard !id.isEmpty else { throw TeamsManageError.invalidConfiguration }
@@ -263,7 +229,6 @@ struct TeamsManageClient {
         }
     }
 
-    /// Deleted or changed documents stop matching, so the same query is repeated until it is empty.
     private func repeatUntilEmpty(
         db: String, selector: [String: Any], handle: ([[String: Any]]) async throws -> Void
     ) async throws {
@@ -275,8 +240,6 @@ struct TeamsManageClient {
         throw TeamsManageError.bulk("Too many documents left in \(db)")
     }
 
-    /// Keeps the document's fields, as Planet does, so the deletion still matches the replication
-    /// selectors and reaches the parent or child planet.
     nonisolated private static func deletion(_ document: [String: Any]) -> [String: Any] {
         var document = document
         document["_deleted"] = true

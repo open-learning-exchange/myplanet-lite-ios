@@ -27,8 +27,6 @@ struct CoursesAPIClient {
         return response.docs.first ?? CourseShelfDocument(id: session.userId, revision: nil, courseIds: [])
     }
 
-    /// Reads the whole shelf document so fields other than `courseIds` (resourceIds, meetupIds,
-    /// myTeamIds, ...) are written back untouched.
     func rawShelf() async throws -> [String: Any] {
         do {
             let data = try await request(path: "db/shelf/\(segment(session.userId))", method: "GET", body: nil)
@@ -82,6 +80,20 @@ struct CoursesAPIClient {
             body: ["selector": selector, "limit": 50000]
         )
         return response.docs
+    }
+
+    func averageRatings(courseIds: [String]) async throws -> [String: Double] {
+        guard !courseIds.isEmpty else { return [:] }
+        let selector: [String: Any] = ["type": "course", "item": ["$in": courseIds]]
+        let response: CourseFindResponse<CourseRatingDocument> = try await json(
+            path: "db/ratings/_find", method: "POST",
+            body: ["selector": selector, "fields": ["item", "rate"], "limit": 50000]
+        )
+        var rates: [String: [Double]] = [:]
+        for rating in response.docs {
+            if let rate = rating.rate { rates[rating.item, default: []].append(rate) }
+        }
+        return rates.mapValues { $0.reduce(0, +) / Double($0.count) }
     }
 
     func rawProgress(courseId: String) async throws -> [[String: Any]] {

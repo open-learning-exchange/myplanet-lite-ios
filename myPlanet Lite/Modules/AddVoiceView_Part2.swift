@@ -223,7 +223,6 @@ extension AddVoiceView {
                             )
                     }
 
-                    // Options Bar
                     HStack(spacing: 15) {
                         formatButton(icon: "ic_format_bold_24") {
                             applyFormatting(prefix: "**", suffix: "**")

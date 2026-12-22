@@ -70,14 +70,11 @@ nonisolated struct CourseStep: Codable, Identifiable {
         passingRequired = (try? box.decodeIfPresent(Bool.self, forKey: .passingRequired)) ?? false
     }
 
-    /// The step's exam must be passed before the next step opens.
     var requiresPass: Bool { passingRequired && !(exam?.questions.isEmpty ?? true) }
-    /// Opening the step is enough to pass it: it has no exam to take.
     var passesOnOpen: Bool { exam?.questions.isEmpty ?? true }
 }
 
 enum CourseStepGating {
-    /// Index of the first step whose required exam is not passed yet, or nil.
     static func blockingStepIndex(steps: [CourseStep], passedStepNumbers: Set<Int>) -> Int? {
         steps.indices.first { steps[$0].requiresPass && !passedStepNumbers.contains($0 + 1) }
     }
@@ -88,7 +85,6 @@ enum CourseStepGating {
     }
 }
 
-/// Exam passes kept on the device, so gating works offline and before the server answers.
 enum CoursePassStore {
     private static let key = "course_passed_steps"
 
@@ -166,7 +162,6 @@ struct CourseShelfDocument: Codable {
     }
 }
 
-/// One step of a user's course progress. Planet keeps one document per step.
 struct CourseProgressDocument: Decodable, Identifiable {
     let id: String?
     let revision: String?
@@ -186,6 +181,18 @@ struct CourseProgressDocument: Decodable, Identifiable {
         courseId = (try? box.decode(String.self, forKey: .courseId)) ?? ""
         stepNum = (try? box.decode(Int.self, forKey: .stepNum)) ?? 0
         passed = (try? box.decode(Bool.self, forKey: .passed)) ?? false
+    }
+}
+
+struct CourseRatingDocument: Decodable {
+    let item: String
+    let rate: Double?
+    enum CodingKeys: String, CodingKey { case item, rate }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        item = (try? box.decode(String.self, forKey: .item)) ?? ""
+        rate = try? box.decode(Double.self, forKey: .rate)
     }
 }
 
@@ -216,4 +223,6 @@ nonisolated struct OfflineCourseManifest: Codable, Identifiable {
     let downloadedAt: Date
     let coverRelativePath: String?
     let resourceRelativePaths: [String: String]
+    let averageRating: Double?
+    let completedStep: Int?
 }

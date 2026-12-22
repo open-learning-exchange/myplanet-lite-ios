@@ -102,7 +102,6 @@ extension SurveyResponseIntroView {
         .padding(.bottom, 6)
         .background(Color(white: 0.96))
     }
-    /// Only changes what is shown; the answers are saved against the original survey.
     var surveyLanguagePicker: some View {
         HStack {
             Text(localizedText("survey_language_label"))
@@ -123,7 +122,6 @@ extension SurveyResponseIntroView {
         .padding(.vertical, 4)
     }
 
-    /// The option matching the survey as it was opened.
     var currentSurveyLanguageID: String {
         guard survey.wasTranslatedWithAI, let code = survey.languageCode,
               languageOptions.contains(where: { $0.id == code }) else { return "original" }
@@ -367,7 +365,6 @@ extension SurveyResponseIntroView {
     }
     func surveyQuestionSection(_ question: SurveyQuestion) -> some View {
         VStack(alignment: .leading, spacing: 24) {
-            // Questions, like the description, are written in Markdown.
             MarkdownPreservingLineBreaksText(
                 text: displayBody(for: question),
                 font: .system(size: 18, weight: .bold),

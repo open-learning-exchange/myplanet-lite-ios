@@ -435,7 +435,6 @@
 "dashboard_resources_rotate_left" = "बाएं घुमाएं";
 "dashboard_resources_rotate_right" = "दाएं घुमाएं";
 
-/* Members, courses, surveys and profile */
 "team_members_title" = "टीम के सदस्य";
 "team_members_select_team" = "सदस्य देखने के लिए एक डिफ़ॉल्ट टीम चुनें।";
 "team_members_offline" = "टीम के सदस्य ऑफ़लाइन उपलब्ध नहीं हैं।";

@@ -13,7 +13,10 @@ actor OfflineCoursesStore {
         }
     }
 
-    func download(course: CourseDocument, origin: OfflineCourseOrigin, client: CoursesAPIClient) async throws {
+    func download(
+        course: CourseDocument, origin: OfflineCourseOrigin, client: CoursesAPIClient,
+        averageRating: Double?, completedStep: Int?
+    ) async throws {
         guard isSafe(course.id) else { throw CoursesAPIError.invalidConfiguration }
         let directory = rootDirectory.appendingPathComponent(course.id, isDirectory: true)
         let temporary = rootDirectory.appendingPathComponent(".\(course.id)-download", isDirectory: true)
@@ -40,7 +43,8 @@ actor OfflineCoursesStore {
             }
             let manifest = OfflineCourseManifest(
                 id: course.id, course: course, origin: origin, downloadedAt: Date(),
-                coverRelativePath: coverPath, resourceRelativePaths: resourcePaths
+                coverRelativePath: coverPath, resourceRelativePaths: resourcePaths,
+                averageRating: averageRating, completedStep: completedStep
             )
             try JSONEncoder().encode(manifest).write(
                 to: temporary.appendingPathComponent("manifest.json"), options: .atomic

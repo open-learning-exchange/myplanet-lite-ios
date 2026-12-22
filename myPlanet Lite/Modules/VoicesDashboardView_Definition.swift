@@ -13,16 +13,13 @@ struct VoicesDashboardView: View {
     let authSessionCookie: String
     let source: VoicesSource
     let selectedTeamName: String
-    /// The enterprise whose voices are shown when `source` is `.enterprise`.
     var enterpriseId = ""
     @State var voices: [VoicePost] = []
     @State var isLoading = false
     @State var canLoadMore = true
     @State var skip = 0
     @State var refreshCounter = 0
-    /// Identifies the current load, so a load replaced by a refresh can't add its stale voices.
     @State var loadGeneration = 0
-    /// Last known reply count of each voice, kept across refreshes in case the count request fails.
     @State var knownCommentCounts: [String: Int] = [:]
     @State var voiceToDelete: VoicePost?
     @State var deletingVoiceID: String?

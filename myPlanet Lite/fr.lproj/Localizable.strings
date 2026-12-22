@@ -435,7 +435,6 @@
 "dashboard_resources_rotate_left" = "Tourner à gauche";
 "dashboard_resources_rotate_right" = "Tourner à droite";
 
-/* Members, courses, surveys and profile */
 "team_members_title" = "Membres de l'équipe";
 "team_members_select_team" = "Sélectionnez une équipe par défaut pour voir ses membres.";
 "team_members_offline" = "Les membres de l'équipe ne sont pas disponibles hors ligne.";

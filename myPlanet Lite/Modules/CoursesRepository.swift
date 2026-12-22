@@ -23,8 +23,6 @@ struct CoursesRepository {
         unique(try await client.availableCourses(excluding: excluding, skip: skip, limit: 20))
     }
 
-    /// Changes only `courseIds` on the user's shelf. The whole document is read and written back,
-    /// so `resourceIds`, `meetupIds`, `myTeamIds` and any other field Planet keeps there survive.
     func setEnrollment(courseId: String, enrolled: Bool) async throws {
         for attempt in 0...1 {
             var shelf = try await client.rawShelf()
@@ -42,10 +40,6 @@ struct CoursesRepository {
         throw CoursesAPIError.conflict
     }
 
-    /// Saves one progress document per step, as Planet does. A step is written `passed` only when
-    /// asked to (no exam, or exam passed); a pass is never taken back, and duplicate documents of
-    /// the same step are merged into one and the rest deleted. Nothing is written when the step
-    /// already matches.
     func saveStepProgress(courseId: String, step: Int, passed passedWanted: Bool) async throws {
         guard !courseId.isEmpty, step > 0 else { return }
         let existing = try await client.rawProgress(courseId: courseId)

@@ -1,6 +1,5 @@
 import Foundation
 
-/// A Planet `meetups` document linked to a team calendar.
 struct TeamMeetup: Identifiable {
     let id: String
     let revision: String
@@ -12,7 +11,6 @@ struct TeamMeetup: Identifiable {
     let endTime: String
     let recurring: String
     let recurringNumber: Int
-    /// Calendar weekdays, 1 = Sunday … 7 = Saturday.
     let weekdays: Set<Int>
     let category: String
     let location: String
@@ -42,7 +40,6 @@ struct TeamMeetup: Identifiable {
         raw = document
     }
 
-    /// Dates arrive as numbers, but some servers store them as text; Android's `optLong` reads both.
     static func millis(_ value: Any?) -> Int64? {
         if let number = value as? NSNumber { return number.int64Value }
         if let text = value as? String { return Int64(text.trimmingCharacters(in: .whitespaces)) }
@@ -60,8 +57,6 @@ struct TeamMeetup: Identifiable {
 
     var timeText: String { [startTime, endTime].filter { !$0.isEmpty }.joined(separator: " – ") }
 
-    /// Whether an occurrence of the event covers `day`, following Planet's recurrence rules
-    /// (as in Android's `TeamMeetup.occurrences`).
     func occurs(on day: Date) -> Bool {
         let calendar = Calendar.current
         let target = calendar.startOfDay(for: day)
@@ -98,7 +93,6 @@ struct TeamMeetup: Identifiable {
     }
 }
 
-/// Planet's meetup categories (stored value → label key).
 let meetupCategories: [(value: String, key: String)] = [
     ("", "calendar_optional"), ("ICT", "calendar_category_ict"), ("First Time", "calendar_category_first_time"),
     ("Mothers", "calendar_category_mothers"), ("General", "calendar_category_general"),
@@ -109,8 +103,6 @@ let meetupCategories: [(value: String, key: String)] = [
 
 struct TeamEventValidationError: Error { let key: String }
 
-/// What the event form edits. `json()` checks it like Android's `TeamEventDraft` and returns the
-/// fields Planet stores.
 struct TeamEventDraft {
     var title = ""
     var description = ""

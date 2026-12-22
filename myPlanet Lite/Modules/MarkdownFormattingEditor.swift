@@ -1,8 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// A Markdown text editor with the same formatting buttons as the Voices composer: bold, italic,
-/// heading, bulleted and numbered lists, quote and link. Lists continue on Enter as in Voices.
 struct MarkdownFormattingEditor: View {
     @Binding var text: String
     var minHeight: CGFloat = 120
@@ -47,7 +45,6 @@ struct MarkdownFormattingEditor: View {
                 .frame(width: 24, height: 24)
                 .foregroundColor(.primary)
         }
-        // Several buttons share a Form row; borderless keeps each tap on its own button.
         .buttonStyle(.borderless)
     }
 
@@ -77,8 +74,6 @@ struct MarkdownFormattingEditor: View {
             }
         }
     }
-
-    // MARK: Formatting (same behavior as the Voices composer)
 
     private func safeSelection(in nsText: NSString) -> NSRange {
         let location = min(max(selectedRange.location, 0), nsText.length)
@@ -116,7 +111,6 @@ struct MarkdownFormattingEditor: View {
         selectedRange = NSRange(location: newLocation, length: 0)
     }
 
-    /// The whole lines touched by the selection.
     private func selectedLines(in nsText: NSString) -> NSRange {
         let range = safeSelection(in: nsText)
         let start = nsText.lineRange(for: NSRange(location: range.location, length: 0))
@@ -183,8 +177,6 @@ struct MarkdownFormattingEditor: View {
         selectedRange = NSRange(location: range.location + (replacement as NSString).length, length: 0)
         isShowingLinkSheet = false
     }
-
-    // MARK: Lists continue on Enter
 
     private func insertListMarker(_ prefix: String, at location: Int) {
         let nsText = text as NSString

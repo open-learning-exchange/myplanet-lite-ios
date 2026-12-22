@@ -16,7 +16,6 @@ extension ContentView {
             user: username,
             type: "login",
             loginTime: now,
-            // Written at logout, as myPlanet does (see LoginActivitySession).
             logoutTime: 0,
             createdOn: planetCode,
             parentCode: planetParentCode,

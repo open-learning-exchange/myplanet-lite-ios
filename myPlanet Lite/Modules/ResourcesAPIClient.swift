@@ -48,7 +48,6 @@ struct ResourceDocument: Decodable, Identifiable, Hashable {
         attachmentNames = (attachments ?? [:]).keys.sorted()
     }
 
-    /// The file to open: the document's `filename` when it is attached, else its first attachment.
     var fileName: String? {
         if let filename, !filename.isEmpty, attachmentNames.isEmpty || attachmentNames.contains(filename) { return filename }
         return attachmentNames.first
@@ -85,7 +84,6 @@ enum ResourceSort: String, CaseIterable, Identifiable {
     var titleKey: String { "resources_sort_by_\(rawValue)" }
 }
 
-/// File and details of a resource to upload, as in Android's upload form.
 struct ResourceUpload {
     let title: String
     let description: String
@@ -106,15 +104,11 @@ enum ResourcesAPIError: LocalizedError {
     }
 }
 
-/// Planet's resources: the community library, the selected team's resources, downloads and
-/// uploads, following myPlanet Lite for Android.
 struct ResourcesAPIClient {
     let baseURL: String
     let username: String
     let password: String
     let sessionCookie: String
-
-    // MARK: Lists
 
     func communityResources(query: String, type: ResourceTypeFilter, descending: Bool, skip: Int, limit: Int) async throws -> [ResourceDocument] {
         var selector: [String: Any] = ["_id": ["$gt": NSNull()], "privateFor": ["$exists": false]]
@@ -122,7 +116,6 @@ struct ResourcesAPIClient {
         return try await findResources(selector: selector, descending: descending, skip: skip, limit: limit)
     }
 
-    /// Resources linked to the team (`resourceLink` documents) and resources uploaded privately for it.
     func teamResources(teamId: String, query: String, type: ResourceTypeFilter, descending: Bool) async throws -> [ResourceDocument] {
         guard !teamId.isEmpty else { return [] }
         let links = (try? await object(path: "db/teams/_find", method: "POST", body: [
@@ -159,14 +152,10 @@ struct ResourcesAPIClient {
         return response.docs ?? []
     }
 
-    // MARK: Files
-
     func fileData(resourceId: String, fileName: String) async throws -> Data {
         try await send(path: "db/resources/\(Self.segment(resourceId))/\(Self.segment(fileName))", method: "GET", body: nil)
     }
 
-    /// Downloads the file to a temporary location and reports how much has arrived:
-    /// a fraction from 0 to 1, or nil while the server hasn't said how big the file is.
     func downloadFile(resourceId: String, fileName: String,
                       progress: @escaping @MainActor (Double?) -> Void) async throws -> URL {
         let request = try makeRequest(path: "db/resources/\(Self.segment(resourceId))/\(Self.segment(fileName))",
@@ -182,7 +171,6 @@ struct ResourcesAPIClient {
                     }
                     switch http.statusCode {
                     case 200...299:
-                        // The system deletes `location` when this handler returns, so move it now.
                         let kept = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
                         do {
                             try FileManager.default.moveItem(at: location, to: kept)
@@ -206,12 +194,6 @@ struct ResourcesAPIClient {
         }
     }
 
-    // MARK: Upload
-
-    /// Creates the resource, renames its file to `{id}.{ext}`, attaches it and, on the team tab,
-    /// links it to the team. When the team lives on another planet (for example the parent planet
-    /// of a sync team), the resource is also queued in `send_items` for that planet, like Planet's
-    /// `linkResourcesToTeam`.
     func upload(_ upload: ResourceUpload, addedBy: String, planetCode: String, teamId: String?) async throws {
         var team: (planet: String, type: String)?
         if let teamId, !teamId.isEmpty {
@@ -266,7 +248,6 @@ struct ResourcesAPIClient {
         if !planetCode.isEmpty, team.planet != planetCode {
             var document = updated
             document["_rev"] = revision
-            // Not fatal: the resource and its link are already saved.
             _ = try? await object(path: "db/send_items", method: "POST", body: [
                 "db": "resources", "sendTo": team.planet,
                 "item": ["_id": resourceId, "doc": document],
@@ -283,8 +264,6 @@ struct ResourcesAPIClient {
         if value.contains("pdf") { return "pdf" }
         return value
     }
-
-    // MARK: HTTP
 
     private func object(path: String, method: String, body: [String: Any]?) async throws -> [String: Any] {
         let data = try await send(path: path, method: method, body: body)
@@ -337,15 +316,11 @@ struct ResourcesAPIClient {
     }
 }
 
-/// Holds the running download and its progress observer for `downloadFile`.
-/// It is used from URLSession's queues, so it stays off the main actor.
 nonisolated private final class DownloadBox: @unchecked Sendable {
     var task: URLSessionDownloadTask?
     var observation: NSKeyValueObservation?
 }
 
-/// Resources saved on the device, so they open without a connection. An index keeps their
-/// titles and types for the offline list.
 enum ResourceDownloadsStore {
     private struct Saved: Codable {
         let id: String
@@ -390,7 +365,6 @@ enum ResourceDownloadsStore {
         return url
     }
 
-    /// Moves a downloaded file into the saved resources.
     @discardableResult
     static func save(fileAt file: URL, for resource: ResourceDocument) throws -> URL {
         let name = resource.fileName ?? resource.id

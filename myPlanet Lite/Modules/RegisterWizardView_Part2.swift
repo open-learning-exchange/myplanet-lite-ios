@@ -97,7 +97,6 @@ extension RegisterWizardView {
         } else if step == 7 {
             step = 8
         } else {
-            // Placeholder for next step submission.
         }
     }
     func validateUsername() async {

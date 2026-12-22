@@ -2,7 +2,6 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
-/// The team fields a leader can change, as in Planet's team details form.
 struct TeamEditTarget: Identifiable {
     let id: String
     let name: String
@@ -13,13 +12,11 @@ struct TeamEditTarget: Identifiable {
     var rules = ""
 }
 
-/// Creates a team (target nil) or edits one: name, description, public flag and cover image.
 struct TeamEditorView: View {
     let target: TeamEditTarget?
     let client: TeamsManageClient
     let planetCode: String
     let parentCode: String
-    /// Android's enterprise form: mission instead of description, plus services and rules.
     var enterprise = false
     let onSaved: (_ teamId: String, _ name: String) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -183,8 +180,6 @@ final class TeamCoverCache {
     func remove(teamId: String) { cache.removeAllObjects() }
 }
 
-/// The team's cover on a white circle when it has one; the purple initials badge otherwise, and
-/// while the image loads or if it fails.
 struct TeamCoverAvatar: View {
     let teamId: String
     let name: String

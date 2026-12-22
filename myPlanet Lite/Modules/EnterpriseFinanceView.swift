@@ -2,13 +2,10 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
-/// Android's enterprise finance: income, expenses and balance for a date range, the
-/// transactions with their running balance, and up to two receipt images per transaction.
 struct EnterpriseFinanceView: View {
     let client: EnterprisesClient
     let enterpriseId: String
     let isOffline: Bool
-    /// Changes when the currency format is saved, so the amounts are formatted again.
     let currencyVersion: Int
     @State private var snapshot: FinanceSnapshot?
     @State private var errorKey: String?
@@ -217,7 +214,6 @@ struct FinanceReceiptViewer: Identifiable {
     let image: UIImage
 }
 
-/// Adds or edits a transaction: type, description, amount, date and up to two receipts.
 struct FinanceTransactionEditor: View {
     let client: EnterprisesClient
     let enterprise: EnterpriseSummary

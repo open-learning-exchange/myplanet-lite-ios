@@ -435,7 +435,6 @@
 "dashboard_resources_rotate_left" = "बायाँ घुमाउनुहोस्";
 "dashboard_resources_rotate_right" = "दायाँ घुमाउनुहोस्";
 
-/* Members, courses, surveys and profile */
 "team_members_title" = "टोलीका सदस्यहरू";
 "team_members_select_team" = "सदस्यहरू हेर्न पूर्वनिर्धारित टोली छान्नुहोस्।";
 "team_members_offline" = "टोलीका सदस्यहरू अफलाइनमा उपलब्ध छैनन्।";

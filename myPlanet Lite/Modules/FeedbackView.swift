@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The feedback form; `screen` becomes the feedback's `url`, as on Android.
 struct FeedbackView: View {
     let writer: PlanetDocumentWriter
     let screen: String

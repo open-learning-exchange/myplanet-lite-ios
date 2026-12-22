@@ -99,8 +99,6 @@ extension SurveysDashboardView {
     }
     static let surveyLanguageCodes = ["en", "es", "fr", "pt", "ar", "so", "ne", "hi"]
 
-    /// The original survey plus every language it was translated to on this device (and the one
-    /// just opened), for the language picker on the survey's first screen.
     func surveyLanguageOptions(opened: SurveyDocument, original: SurveyDocument) -> [SurveyLanguageOption] {
         let names = Locale(identifier: appLanguage)
         func label(_ code: String) -> String {
@@ -125,7 +123,6 @@ extension SurveysDashboardView {
         surveyTranslationsEnabled && aiConsentAccepted && !(openAIKey ?? "").isEmpty
     }
 
-    /// The list never calls the AI: it only shows translations already made when a survey was opened.
     func cachedTranslationsIfAvailable(_ surveys: [SurveyDocument]) -> [SurveyDocument] {
         guard canTranslateSurveys else { return surveys }
         return surveys.map { survey in
@@ -135,7 +132,6 @@ extension SurveysDashboardView {
         }
     }
 
-    /// Translates one survey when the user opens it, if the option is on; the result is cached.
     func translatedSurveyForOpening(_ displaySurvey: SurveyDocument, original: SurveyDocument) async -> SurveyDocument {
         guard canTranslateSurveys, let openAIKey,
               !displaySurvey.wasTranslatedWithAI,
@@ -152,8 +148,6 @@ extension SurveysDashboardView {
         saveCachedTranslation(translated, for: original)
         return translated
     }
-    /// The survey in the app language, or nil if any text could not be translated (no key,
-    /// network or API error). A failed translation is never shown as translated nor cached.
     func translateSurvey(_ survey: SurveyDocument, apiKey: String) async -> SurveyDocument? {
         async let name = translateText(survey.name, apiKey: apiKey)
         async let description = translateOptionalText(survey.description, apiKey: apiKey)
@@ -203,7 +197,6 @@ extension SurveysDashboardView {
         }
         return translated
     }
-    /// Wraps the optional description so "no description" and "failed" can be told apart.
     struct OptionalTranslation { let text: String? }
 
     func translateOptionalText(_ text: String?, apiKey: String) async -> OptionalTranslation? {
@@ -211,12 +204,10 @@ extension SurveysDashboardView {
         guard let translated = await translateText(text, apiKey: apiKey) else { return nil }
         return OptionalTranslation(text: translated)
     }
-    /// The translated text, or nil when the request failed.
     func translateText(_ text: String, apiKey: String) async -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return text }
         guard let url = URL(string: "https://api.openai.com/v1/chat/completions") else { return nil }
-        // The language's English name ("Spanish"), clearer for the model than the code ("es").
         let languageName = Locale(identifier: "en").localizedString(forLanguageCode: appLanguage) ?? appLanguage
 
         let prompt = """
@@ -284,7 +275,6 @@ extension SurveysDashboardView {
     func translationCacheKey(for survey: SurveyDocument, language: String? = nil) -> String {
         let appLanguage = language ?? self.appLanguage
         let revisionKey = survey.rev ?? survey.createdDate ?? "unversioned"
-        // v2: earlier builds cached failed translations (the original text marked as translated).
         return "survey_translation.v2.\(appLanguage).\(survey.id).\(revisionKey)"
     }
 }

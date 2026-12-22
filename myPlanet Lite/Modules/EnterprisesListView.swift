@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Android's enterprises section: my enterprises (select, edit, delete, leave) and the other
-/// active enterprises (request to join), with one search over both.
 struct EnterprisesListView: View {
     let client: EnterprisesClient
     let manage: TeamsManageClient

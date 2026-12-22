@@ -13,12 +13,9 @@ enum ResourcesSource: String, CaseIterable, Identifiable {
 final class ResourcesDashboardViewModel: ObservableObject {
     @Published var items: [ResourceDocument] = []
     @Published var isLoading = false
-    /// A new search, filter or refresh is running; the search bar shows a progress bar.
     @Published var isReloading = false
     @Published var hasMore = true
     @Published var errorKey: String?
-    /// Resources being fetched to view or save, with how much has arrived (0…1, or -1 while the
-    /// size is unknown).
     @Published var progress: [String: Double] = [:]
     @Published var downloadedIds = Set<String>()
     private var loadTask: Task<Void, Never>?
@@ -29,7 +26,6 @@ final class ResourcesDashboardViewModel: ObservableObject {
         loadTask?.cancel()
         loadTask = Task {
             isLoading = true; isReloading = true; errorKey = nil
-            // A cancelled load leaves the indicators to the load that replaced it.
             defer {
                 if !Task.isCancelled { isLoading = false; isReloading = false }
             }
@@ -81,7 +77,6 @@ final class ResourcesDashboardViewModel: ObservableObject {
         } catch { errorKey = "resources_error_generic" }
     }
 
-    /// The file to show: the saved copy, or a temporary one fetched with progress.
     func previewURL(for resource: ResourceDocument, client: ResourcesAPIClient) async -> URL? {
         if let url = ResourceDownloadsStore.localURL(for: resource) { return url }
         guard let name = resource.fileName, let file = await fetch(resource, client: client) else { return nil }
@@ -143,14 +138,10 @@ struct ResourcesDashboardView: View {
     let selectedTeamId: String
     let selectedTeamName: String
     let isOffline: Bool
-    /// The learning dashboard shows only community resources and the teams dashboard only the
-    /// team's, as on Android; nil keeps the community/team picker.
     var fixedSource: ResourcesSource? = nil
     @StateObject private var model = ResourcesDashboardViewModel()
     @State private var source: ResourcesSource = .community
-    /// What the user is typing; the search runs only on the keyboard's Search key or the icon.
     @State private var searchInput = ""
-    /// The search that was sent to the server.
     @State private var searchText = ""
     @State private var typeFilter: ResourceTypeFilter = .all
     @State private var sort: ResourceSort = .name
@@ -247,7 +238,6 @@ struct ResourcesDashboardView: View {
         } else if isOffline && model.items.isEmpty && !model.isLoading {
             state("resources_offline_empty", image: "wifi.slash")
         } else if model.isReloading && model.items.isEmpty {
-            // The bar under the search field already shows the search is running.
             Spacer()
         } else if model.isLoading && model.items.isEmpty {
             Spacer(); ProgressView().frame(maxWidth: .infinity); Spacer()
@@ -286,7 +276,6 @@ struct ResourcesDashboardView: View {
                     }
                 }
                 Spacer()
-                // Same icons and color as Android: view, then download or delete.
                 actionIcon("Icon_Image_View", labelKey: "resources_action_view") {
                     Task { await open(resource) }
                 }
@@ -335,7 +324,6 @@ struct ResourcesDashboardView: View {
         }
     }
 
-    /// A 24 pt icon button in Android's icon color (#1F1F1F, which follows dark mode here).
     private func actionIcon(_ name: String, labelKey: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(name).resizable().renderingMode(.template).scaledToFit()
@@ -407,7 +395,6 @@ struct ResourcesDashboardView: View {
         }
     }
 
-    /// Runs the typed search; the same text searches again.
     private func submitSearch() {
         let query = searchInput.trimmingCharacters(in: .whitespacesAndNewlines)
         if query == searchText {
@@ -438,7 +425,6 @@ private struct ResourceViewerItem: Identifiable {
     var id: String { url.path }
 }
 
-/// A thin bar that keeps moving while something of unknown length loads.
 struct IndeterminateProgressBar: View {
     var tint = Color("button_primary")
     @State private var phase: CGFloat = -0.35

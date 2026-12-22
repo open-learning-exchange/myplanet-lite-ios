@@ -42,7 +42,6 @@ extension TeamsDashboardView {
                         LazyVStack(alignment: .leading, spacing: 16) {
                             ForEach(teams) { team in
                                 HStack(spacing: 16) {
-                                    // Tapping the avatar, the name or the empty part of the row selects the team.
                                     HStack(spacing: 16) {
                                         teamAvatar(for: team)
 
@@ -453,7 +452,6 @@ extension TeamsDashboardView {
                 recentlyLeftTeamIds.remove(team.id)
             }
             if payload.teamType == "sync" {
-                // Best effort, like Planet: the request is saved even if the image copy fails.
                 _ = try? await manageClient.replicateProfileImage()
             }
             await loadTeams()
@@ -505,7 +503,6 @@ extension TeamsDashboardView {
             return
         }
     }
-    /// Marks the team as the selected one; tapping the marker, the name or the row all call this.
     func selectTeam(_ team: TeamSummary) {
         let isNewSelection = selectedTeamId != team.id
         selectedTeamId = team.id

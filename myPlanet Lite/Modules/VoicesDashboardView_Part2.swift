@@ -38,17 +38,12 @@ extension VoicesDashboardView {
             ]
         }
 
-        // Replies never belong to the main feed. Filtering them on the server keeps
-        // pagination aligned with the number of visible voices.
         let notReplies: [[String: Any]] = [
             ["replyTo": ["$exists": false]],
             ["replyTo": ""],
-            // Older iOS builds saved new voices with "replyTo": null, which the two
-            // checks above don't match, so those voices vanished after a refresh.
             ["replyTo": ["$type": "null"]]
         ]
         if source == .enterprise {
-            // Android's enterprise feed: voices shared with the enterprise, old or new style.
             selector["$and"] = [
                 ["$or": [
                     ["viewableBy": "teams", "viewableId": enterpriseId],
@@ -110,7 +105,6 @@ extension VoicesDashboardView {
 
             let posts: [VoicePost] = decoded.docs.compactMap { doc in
                 guard !doc.isDeleted, !deletedVoiceIDs.contains(doc.id) else { return nil }
-                // Exclude replies from the main dashboard feeds
                 if let replyTo = doc.replyToID, !replyTo.isEmpty {
                     return nil
                 }
@@ -147,7 +141,6 @@ extension VoicesDashboardView {
             return ([], 0)
         }
     }
-    /// Returns nil when the counts could not be read, which is not the same as having no replies.
     @MainActor
     func fetchCommentCounts(for postIds: [String]) async -> [String: Int]? {
         let baseHost = serverHost.hasSuffix("/") ? serverHost : "\(serverHost)/"
@@ -232,7 +225,6 @@ extension VoicesDashboardView {
                         let paths = voice.imagePaths()
                         if let index = paths.firstIndex(of: imagePath) {
                             Task {
-                                // Ensure the tapped image is cached before presenting for a deterministic first open.
                                 await preloadImageIfNeeded(path: imagePath)
 
                                 _ = await MainActor.run {
@@ -242,7 +234,6 @@ extension VoicesDashboardView {
                                     )
                                 }
 
-                                // Warm the rest in background to reduce subsequent requests.
                                 let remainingPaths = paths.filter { $0 != imagePath }
                                 Task {
                                     await preloadImagesIfNeeded(remainingPaths)

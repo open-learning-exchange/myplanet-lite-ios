@@ -3,8 +3,6 @@ import EventKit
 import UIKit
 import Combine
 
-/// The selected team's calendar: pick a day to see its events, create events and open one to
-/// edit or delete it.
 struct TeamCalendarView: View {
     let client: TeamCalendarClient
     let teamId: String
@@ -35,7 +33,6 @@ struct TeamCalendarView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        // Like Android, days with events show a dot under the number.
                         EventMarkedCalendar(selectedDay: $selectedDay, events: events,
                                             tint: UIColor(named: "button_primary") ?? .tintColor)
                         HStack {
@@ -89,7 +86,6 @@ struct TeamCalendarView: View {
         }
     }
 
-    /// Android's "Link Google Calendar" row, here for the calendars on this iPhone (read only).
     private var deviceCalendarBar: some View {
         VStack(alignment: .leading, spacing: 4) {
             Button {
@@ -172,8 +168,6 @@ struct TeamCalendarView: View {
         guard !teamId.isEmpty, !isOffline else { return }
         isLoading = true
         defer { isLoading = false }
-        // Pull to refresh cancels its own task when this view redraws (isLoading changes),
-        // which cancelled the request and emptied the list. A separate task keeps it alive.
         let client = client
         let teamId = teamId
         let result = await Task { try await client.events(teamId: teamId) }.result
@@ -182,7 +176,6 @@ struct TeamCalendarView: View {
             events = loaded
             errorKey = nil
         case .failure(let error):
-            // A cancelled load keeps the events already on screen, as Android does.
             if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
             events = []
             errorKey = (error as? TeamCalendarError)?.messageKey ?? "calendar_load_error"
@@ -190,13 +183,11 @@ struct TeamCalendarView: View {
     }
 }
 
-/// One event, with edit (creator) and delete (creator, administrator or team owner).
 struct TeamEventDetailView: View {
     let client: TeamCalendarClient
     let teamId: String
     let planetCode: String
     let meetup: TeamMeetup
-    /// The day picked in the calendar: "Add to iOS Calendar" exports that occurrence.
     var occurrenceDay: Date? = nil
     let onChanged: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -290,7 +281,6 @@ struct TeamEventDetailView: View {
         }
     }
 
-    /// Opens the occurrence in iOS's event editor so the user picks the calendar and saves it.
     private func exportToDevice() async {
         let device = DeviceCalendarStore.shared
         guard await device.requestAccess() else { showExportPermission = true; return }
@@ -325,14 +315,12 @@ struct TeamEventDetailView: View {
     }
 }
 
-/// Creates (meetup nil) or edits an event with Planet's fields.
 struct TeamEventEditorView: View {
     let client: TeamCalendarClient
     let teamId: String
     let planetCode: String
     let meetup: TeamMeetup?
     let initialDay: Date
-    /// The calendar's events, to warn about overlaps on new events like Android.
     var existingEvents: [TeamMeetup] = []
     let onSaved: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -354,7 +342,6 @@ struct TeamEventEditorView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(LocalizedStringKey("calendar_description_markdown"))
                             .font(.subheadline).foregroundColor(.secondary)
-                        // Same Markdown buttons as Voices.
                         MarkdownFormattingEditor(text: $draft.description)
                     }
                     .padding(.vertical, 4)
@@ -519,9 +506,6 @@ struct TeamEventEditorView: View {
     }
 }
 
-/// Compact month calendar that marks the days with events with a small dot under the number,
-/// drawn like Android's: a 7-column grid of 38 pt circles, leading and trailing days dimmed.
-/// (UICalendarView spaced the rows too far apart and its smallest dot was still large.)
 struct EventMarkedCalendar: View {
     @Binding var selectedDay: Date
     let events: [TeamMeetup]
@@ -604,7 +588,6 @@ struct EventMarkedCalendar: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    /// Six weeks starting on the locale's first weekday, like Android's month grid.
     private var gridDays: [Date] {
         let weekday = calendar.component(.weekday, from: visibleMonth)
         let lead = (weekday - calendar.firstWeekday + 7) % 7

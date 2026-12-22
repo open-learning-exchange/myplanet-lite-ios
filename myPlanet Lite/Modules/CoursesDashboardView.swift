@@ -3,7 +3,6 @@ import SwiftUI
 struct CoursesDashboardView: View {
     let session: CoursesSession
     let isOffline: Bool
-    /// Android's learning dashboard shows Mine and All; the teams dashboard shows Mine and Team.
     let tabs: [CourseDashboardTab]
     @StateObject private var model: CoursesDashboardViewModel
     @State private var selectedCourse: CourseLaunchSelection?
@@ -157,12 +156,18 @@ struct CoursesDashboardView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(course.courseTitle.isEmpty ? String(localized: "courses_untitled") : course.courseTitle)
                     .font(.headline).foregroundColor(.primary).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
-                Text(String(format: String(localized: course.steps.count == 1 ? "courses_steps_singular" : "courses_steps_plural"), course.steps.count))
-                    .font(.subheadline).foregroundColor(.secondary)
-                if model.selectedTab == .mine {
-                    Text(String(format: String(localized: "courses_progress_format"), model.percentage(for: course)))
+                HStack {
+                    Text(String(format: String(localized: course.steps.count == 1 ? "courses_steps_singular" : "courses_steps_plural"), course.steps.count))
+                    Spacer(minLength: 4)
+                    if let rating = model.averageRating(for: course) {
+                        Text(verbatim: "\(rating.formatted(.number.precision(.fractionLength(1)))) ★")
+                    }
+                }
+                .font(.subheadline).foregroundColor(.secondary)
+                if model.selectedTab == .mine, let percentage = model.percentage(for: course) {
+                    Text(String(format: String(localized: "courses_progress_format"), percentage))
                         .font(.subheadline).foregroundColor(.secondary)
-                    ProgressView(value: Double(model.percentage(for: course)), total: 100).tint(Color("button_primary"))
+                    ProgressView(value: Double(percentage), total: 100).tint(Color("button_primary"))
                 }
             }
             .padding(12).frame(maxWidth: .infinity, minHeight: model.selectedTab == .mine ? 145 : 105, alignment: .topLeading)

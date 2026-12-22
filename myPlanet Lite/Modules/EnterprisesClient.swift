@@ -1,6 +1,5 @@
 import Foundation
 
-/// An active Planet enterprise (a `teams` document with `type` "enterprise").
 struct EnterpriseSummary: Identifiable, Equatable {
     let id: String
     let name: String
@@ -31,7 +30,6 @@ struct EnterpriseSummary: Identifiable, Equatable {
     }
 }
 
-/// A `membership` or `request` document of the signed-in user.
 struct EnterpriseRelationship {
     let id: String
     let revision: String
@@ -47,7 +45,6 @@ struct EnterprisesSnapshot {
     var requests: [String: EnterpriseRelationship]
 }
 
-/// A person who can be assigned enterprise tasks.
 struct EnterpriseMember: Identifiable, Hashable {
     let userId: String
     let userPlanetCode: String
@@ -86,7 +83,6 @@ struct EnterpriseTask: Identifiable {
         raw = document
     }
 
-    /// Android does not let a task be completed while its description has unchecked items.
     var hasPendingChecklist: Bool {
         description.components(separatedBy: .newlines).contains {
             let line = $0.trimmingCharacters(in: .whitespaces)
@@ -134,7 +130,6 @@ enum EnterpriseError: Error {
     case accessDenied, notMember, conflict, invalid, server(Int)
 }
 
-/// Enterprises, their tasks and finances, following myPlanet Lite for Android (and Planet).
 struct EnterprisesClient {
     let baseURL: String
     let username: String
@@ -150,8 +145,6 @@ struct EnterprisesClient {
     private var writer: PlanetDocumentWriter {
         PlanetDocumentWriter(baseURL: baseURL, username: username, password: password, sessionCookie: sessionCookie)
     }
-
-    // MARK: Enterprises
 
     func snapshot() async throws -> EnterprisesSnapshot {
         let docs = try await find("teams", ["type": "enterprise", "status": "active"], limit: 1000)
@@ -183,8 +176,6 @@ struct EnterprisesClient {
         return counts
     }
 
-    /// Asks to join, unless a membership or request already exists. Enterprises are `sync`, so the
-    /// profile image is copied for the parent planet, as Planet does (best effort).
     func requestToJoin(_ enterprise: EnterpriseSummary, manage: TeamsManageClient) async throws {
         let existing = try await find("teams", ["userId": userId, "userPlanetCode": userPlanetCode], limit: 1000)
             .compactMap(Self.relationship)
@@ -199,8 +190,6 @@ struct EnterprisesClient {
         if enterprise.teamType == "sync" { _ = try? await manage.replicateProfileImage() }
     }
 
-    /// Leaves like Android: a leaving leader hands the role to another member, and the last
-    /// member to leave archives the enterprise.
     func leave(_ membership: EnterpriseRelationship) async throws {
         let all = try await find("teams", [
             "teamId": membership.teamId, "docType": "membership",
@@ -222,8 +211,6 @@ struct EnterprisesClient {
             }
         }
     }
-
-    // MARK: Members (task assignees)
 
     func members(enterpriseId: String) async throws -> [EnterpriseMember] {
         let docs = try await find("teams", [
@@ -253,8 +240,6 @@ struct EnterprisesClient {
             return seen.insert(member.id).inserted ? member : nil
         }.sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
     }
-
-    // MARK: Tasks
 
     private func accessibleEnterprise(_ id: String) async throws -> (EnterpriseSummary, Bool) {
         let document = try await get("teams/\(Self.segment(id))")
@@ -344,15 +329,12 @@ struct EnterprisesClient {
          "userDoc": ["fullName": member.fullName]]
     }
 
-    /// Planet's `effectiveTaskStatus`.
     private static func effectiveStatus(_ task: [String: Any]) -> String {
         if task["status"] as? String == "archived" { return "archived" }
         if task["completed"] as? Bool == true { return "completed" }
         if task["status"] as? String == "in_progress" { return "in_progress" }
         return "to_do"
     }
-
-    // MARK: Finance
 
     func finance(enterpriseId: String) async throws -> FinanceSnapshot {
         let (enterprise, isMember) = try await accessibleEnterprise(enterpriseId)
@@ -434,8 +416,6 @@ struct EnterprisesClient {
             date: int64(doc["date"]), runningBalance: 0, receipts: receipts
         )
     }
-
-    // MARK: HTTP
 
     private static func relationship(_ doc: [String: Any]) -> EnterpriseRelationship? {
         guard let id = doc["_id"] as? String, let teamId = doc["teamId"] as? String,

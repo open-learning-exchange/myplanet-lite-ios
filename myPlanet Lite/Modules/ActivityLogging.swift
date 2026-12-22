@@ -1,7 +1,6 @@
 import Foundation
 import UIKit
 
-/// Small CouchDB writer shared by the activity logs and feedback.
 struct PlanetDocumentWriter {
     let baseURL: String
     let username: String
@@ -40,8 +39,6 @@ struct PlanetDocumentWriter {
 
 enum PlanetWriteError: Error { case status(Int) }
 
-/// Remembers the `login_activities` document of the current session so the logout can write its
-/// `logoutTime`, as myPlanet does. Planet's usage reports read the time between both values.
 enum LoginActivitySession {
     private static let key = "open_login_activity_url"
 
@@ -50,7 +47,6 @@ enum LoginActivitySession {
         UserDefaults.standard.set(documentURL.absoluteString, forKey: key)
     }
 
-    /// Call with the session cookie before it is cleared: the update needs it.
     static func close(sessionCookie: String) async {
         guard let raw = UserDefaults.standard.string(forKey: key), let url = URL(string: raw) else { return }
         UserDefaults.standard.removeObject(forKey: key)
@@ -61,8 +57,6 @@ enum LoginActivitySession {
     }
 }
 
-/// Logs team visits in `team_activities` with the fields of Planet's `teamActivity` (plus the
-/// device fields myPlanet adds), so Planet's visit counts and "last visit" include this app.
 enum TeamActivityLogger {
     static func recordVisit(
         writer: PlanetDocumentWriter, teamId: String, teamName: String?, teamType: String?,
@@ -83,8 +77,6 @@ enum TeamActivityLogger {
     }
 }
 
-/// Saves feedback in the `feedback` database with the fields Planet's feedback directive writes,
-/// so managers see and answer it in Planet like any other feedback.
 enum FeedbackClient {
     static let types = ["question", "bug", "suggestion"]
 

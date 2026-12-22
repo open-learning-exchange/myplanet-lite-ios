@@ -310,7 +310,6 @@ struct DashboardView: View {
         withAnimation(.easeInOut(duration: 0.2)) { showLeftMenu = false }
     }
 
-    /// Opens another dashboard from the profile drawer, as Android's drawer does.
     private func switchMode(_ newMode: DashboardMode) {
         if mode != newMode {
             mode = newMode
@@ -378,7 +377,6 @@ struct DashboardView: View {
         )
     }
 
-    /// Shows one section and keeps the others alive, so switching tabs keeps their state.
     private func section(_ item: DashboardNavItem, @ViewBuilder content: () -> some View) -> some View {
         content()
             .opacity(selectedNavItem == item ? 1 : 0)
@@ -412,7 +410,6 @@ struct DashboardView: View {
         }
     }
 
-    /// Android's learning dashboard: community voices, community calendar, courses and resources.
     private var learningContent: some View {
         ZStack {
             section(.home) {
@@ -486,8 +483,6 @@ struct DashboardView: View {
         .padding(.horizontal, 24)
     }
 
-    /// Android's enterprises dashboard: the enterprises, then the selected enterprise's voices,
-    /// members, tasks and finance.
     private var enterprisesContent: some View {
         ZStack {
             section(.enterprises) {
@@ -555,8 +550,6 @@ struct DashboardView: View {
         }
     }
 
-    /// Android's teams dashboard: my teams, then the selected team's voices, calendar, surveys,
-    /// members, courses and resources.
     private var teamsContent: some View {
         ZStack {
             section(.myTeams) {

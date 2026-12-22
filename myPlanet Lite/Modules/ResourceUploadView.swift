@@ -8,7 +8,6 @@ import AVFoundation
 
 enum ResourceUploadKind: String, CaseIterable, Identifiable {
     case pdf, image, video, audio
-    /// Android's capture group: take a photo, record a video or record audio in the app.
     case takePhoto, takeVideo, recordAudio
     var id: String { rawValue }
 
@@ -37,8 +36,6 @@ enum ResourceUploadKind: String, CaseIterable, Identifiable {
     }
 }
 
-/// A video picked from Photos, copied to a temporary file because videos can be too large to load
-/// into memory through `Data`.
 private struct PickedMovie: Transferable {
     let url: URL
     static var transferRepresentation: some TransferRepresentation {
@@ -52,8 +49,6 @@ private struct PickedMovie: Transferable {
     }
 }
 
-/// Picks a file and asks for its details (title, description, language, downloadable) before
-/// uploading it, like Android's upload form.
 struct ResourceUploadView: View {
     let kind: ResourceUploadKind
     let client: ResourcesAPIClient
@@ -68,8 +63,6 @@ struct ResourceUploadView: View {
     @State private var showCamera = false
     @State private var showRecorder = false
     @State private var picked: PickedFile?
-    // Android's upload options: image resolution, video resolution/rotation/segment, audio
-    // quality/segment.
     @State private var imagePercent = 90.0
     @State private var videoInfo: MediaProcessing.VideoInfo?
     @State private var videoHeights: [Int] = []
@@ -89,7 +82,6 @@ struct ResourceUploadView: View {
     @State private var isPreparing = false
     @State private var errorKey: String?
 
-    /// Language names as Planet stores them, and the app language each one matches.
     private static let languages = ["English", "Spanish", "French", "Portuguese", "Arabic", "Somali", "Nepali", "Hindi"]
     private static let languageByCode = [
         "en": "English", "es": "Spanish", "fr": "French", "pt": "Portuguese",
@@ -157,10 +149,8 @@ struct ResourceUploadView: View {
             }
         }
         .onAppear {
-            // The capture options open the camera or recorder right away, like Android.
             guard picked == nil, kind == .takePhoto || kind == .takeVideo || kind == .recordAudio else { return }
             Task {
-                // Wait for this sheet to finish appearing before presenting the camera or recorder.
                 try? await Task.sleep(for: .milliseconds(450))
                 if kind == .recordAudio {
                     showRecorder = true
@@ -236,7 +226,6 @@ struct ResourceUploadView: View {
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         let ext = url.pathExtension.lowercased()
         if kind == .audio {
-            // Audio is re-encoded at the chosen quality, so keep a readable copy of the file.
             let copy = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).\(ext.isEmpty ? "m4a" : ext)")
             guard (try? FileManager.default.copyItem(at: url, to: copy)) != nil else { errorKey = "resources_error_read_file"; return }
             errorKey = nil
@@ -304,8 +293,6 @@ struct ResourceUploadView: View {
         } else if let info = videoInfo {
             Section {
                 if let player {
-                    // Sized to the video's own shape (after rotation), so a horizontal video
-                    // stays horizontal with no black bars.
                     let turned = rotation % 180 != 0
                     let ratio = info.height > 0 && info.width > 0
                         ? CGFloat(turned ? info.height : info.width) / CGFloat(turned ? info.width : info.height) : 16 / 9
@@ -368,7 +355,6 @@ struct ResourceUploadView: View {
         }
     }
 
-    /// Android's segment RangeSlider: one bar with a start and an end handle, in 2-second steps.
     @ViewBuilder private func segmentControls(duration: Double) -> some View {
         if duration > 2 {
             Text(LocalizedStringKey("dashboard_resources_video_segment_label"))
@@ -379,7 +365,6 @@ struct ResourceUploadView: View {
             }
             .font(.footnote)
             SegmentRangeSlider(lower: $segmentStart, upper: $segmentEnd, bounds: 0...duration, step: 2) { start in
-                // Like Android, the preview jumps to the new start.
                 player?.seek(to: CMTime(seconds: start, preferredTimescale: 600))
             }
             Text(String(format: String(localized: "dashboard_resources_video_segment_total"), MediaProcessing.timeText(segmentEnd - segmentStart)))
@@ -387,7 +372,6 @@ struct ResourceUploadView: View {
         }
     }
 
-    /// Applies the chosen options and returns the bytes to upload.
     private func processedData(_ file: PickedFile) async throws -> Data {
         if let image = file.image {
             guard let data = MediaProcessing.resizedJPEG(image, percent: imagePercent) else { throw CocoaError(.fileWriteUnknown) }
@@ -444,13 +428,10 @@ private struct PickedFile {
     let fileExtension: String
     let mimeType: String
     let displayName: String
-    /// Video or audio kept on disk until it is exported with the chosen options.
     var sourceURL: URL? = nil
-    /// A photo, resized to the chosen resolution when it is uploaded.
     var image: UIImage? = nil
 }
 
-/// One bar with two handles to pick a start and an end, like Android's Material RangeSlider.
 struct SegmentRangeSlider: View {
     @Binding var lower: Double
     @Binding var upper: Double
@@ -517,7 +498,6 @@ struct SegmentRangeSlider: View {
         return CGFloat((value - bounds.lowerBound) / span) * track
     }
 
-    /// The drag moves a handle to the touch, snapped to `step` (the end may stop at the last second).
     private func drag(_ track: CGFloat, update: @escaping (Double) -> Void) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("segmentRange")).onChanged { gesture in
             let fraction = min(max(Double((gesture.location.x - thumb / 2) / track), 0), 1)

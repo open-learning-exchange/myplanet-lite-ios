@@ -12,18 +12,11 @@ enum TeamCalendarError: Error {
     }
 }
 
-/// What the signed-in user may do with one event.
 struct TeamEventPermissions {
     let canEdit: Bool
     let canDelete: Bool
 }
 
-/// Reads and writes a team's `meetups`, following myPlanet Lite for Android:
-/// - private teams show their calendar only to members;
-/// - new events carry `link.teams`, `teamId` and `sync` (team type and planet) so they replicate;
-/// - edits start from the latest document and stop if it changed on the server;
-/// - only the creator edits; the creator, an administrator or the team owner deletes, and the
-///   deleted document keeps its fields so the deletion replicates like Planet's.
 struct TeamCalendarClient {
     let baseURL: String
     let username: String
@@ -37,7 +30,6 @@ struct TeamCalendarClient {
         username.replacingOccurrences(of: "org.couchdb.user:", with: "", options: .caseInsensitive)
     }
 
-    /// Planet community calendars use `code@parentCode` instead of a team document ID.
     static func communityCalendarCode(_ calendarId: String) -> String? {
         let parts = calendarId.split(separator: "@", omittingEmptySubsequences: false)
         guard parts.count == 2, parts.allSatisfy({ !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else { return nil }
@@ -93,7 +85,6 @@ struct TeamCalendarClient {
         document["sourcePlanet"] = planetCode
         document["createdDate"] = Int64(Date().timeIntervalSince1970 * 1000)
         document["link"] = ["teams": teamId]
-        // myPlanet also stores the team at the top level of the event
         document["teamId"] = teamId
         document["sync"] = ["type": type, "planetCode": teamPlanet]
         let response = try await object("db/meetups", method: "POST", body: document)
@@ -116,7 +107,6 @@ struct TeamCalendarClient {
     func delete(_ meetup: TeamMeetup, teamId: String) async throws {
         var latest = try await checkedDocument(eventId: meetup.id, teamId: teamId, forDeletion: true)
         guard latest["_rev"] as? String == meetup.revision else { throw TeamCalendarError.conflict }
-        // The deleted event keeps its fields (link, sync…) so the deletion replicates like Planet's
         latest["_deleted"] = true
         let data = try await send("db/meetups/_bulk_docs", method: "POST", body: ["docs": [latest]])
         let rows = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
@@ -129,7 +119,6 @@ struct TeamCalendarClient {
         }
     }
 
-    /// The creator edits; the creator, an administrator or the team owner deletes.
     func permissions(for meetup: TeamMeetup, teamId: String) async -> TeamEventPermissions {
         let isCreator = meetup.createdBy == plainUsername
         if isCreator { return TeamEventPermissions(canEdit: true, canDelete: true) }

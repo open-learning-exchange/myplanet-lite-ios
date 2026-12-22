@@ -86,7 +86,6 @@ extension SurveyResponseIntroView {
             "parentCode": planetParentCode,
             "deviceName": UIDevice.current.model,
             "customDeviceName": UIDevice.current.name,
-            // An edited submission keeps the app that created it, as myPlanet Lite on Android does.
             PlanetAppIdentity.fieldName: existingSubmission?.app ?? PlanetAppIdentity.appId
         ]
         if let id = existingSubmission?.id, !id.isEmpty {
@@ -291,7 +290,6 @@ extension SurveyResponseIntroView {
     }
     func surveyAnswerValue(for question: SurveyQuestion, submissionQuestion: SurveyQuestion?, index: Int? = nil) -> SurveyAnswerValue {
         let key = answerKey(for: question, index: index)
-        // Las opciones se guardan siempre en el idioma original de la encuesta, aunque se muestren traducidas.
         let originalQuestion = submissionQuestion ?? originalSubmissionQuestion(for: question, index: index)
         switch question.normalizedType {
         case "select":
@@ -350,8 +348,6 @@ extension SurveyResponseIntroView {
         }
         return submissionQuestion(at: locatedIndex)
     }
-    /// Devuelve la opción en el idioma original (la de `submissionSurvey`) que corresponde a la opción
-    /// mostrada, que puede estar traducida. Primero busca por id; si no coincide, usa la misma posición.
     func submissionChoice(
         matching choice: SurveyQuestionChoice,
         displayedIn displayQuestion: SurveyQuestion? = nil,

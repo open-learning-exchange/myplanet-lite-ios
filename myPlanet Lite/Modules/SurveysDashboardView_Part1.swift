@@ -190,7 +190,6 @@ extension SurveysDashboardView {
                                             SurveyLocalStatusStore.set(.viewed, username: rememberedUsername, surveyId: item.survey.id)
                                             let draftKey = selectedTab == .drafts ? item.id : nil
                                             Task {
-                                                // Translation happens only now, on entering the survey.
                                                 translatingSurveyID = item.id
                                                 surveyTranslationFailed = false
                                                 let displaySurvey = await translatedSurveyForOpening(item.survey, original: item.submissionSurvey)

@@ -1,12 +1,10 @@
 import SwiftUI
 
-/// The three dashboards of myPlanet Lite for Android, chosen from the profile drawer.
 enum DashboardMode: String {
     case learning
     case teams
     case enterprises
 
-    /// The bottom navigation of each dashboard, in Android's order.
     var navItems: [DashboardNavItem] {
         switch self {
         case .learning: return [.home, .calendar, .courses, .resources]
@@ -30,7 +28,6 @@ enum DashboardNavItem: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// Android's drawable names, converted to vector images in the asset catalog.
     var iconName: String {
         switch self {
         case .myTeams: return "ic_groups_24"
@@ -46,7 +43,6 @@ enum DashboardNavItem: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The name sent with feedback, like Android's section names.
     var feedbackScreen: String {
         switch self {
         case .myTeams: return "teams"

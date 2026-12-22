@@ -4,10 +4,8 @@ import AVFoundation
 import UniformTypeIdentifiers
 import Combine
 
-/// The camera, for Android's "Take photo" and "Record video" options in Resources.
 struct CameraCaptureView: UIViewControllerRepresentable {
     let captureVideo: Bool
-    /// The captured file: JPEG data for a photo, or a temporary movie file.
     let onCaptured: (_ data: Data?, _ movieURL: URL?) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -18,8 +16,6 @@ struct CameraCaptureView: UIViewControllerRepresentable {
         picker.sourceType = .camera
         picker.mediaTypes = [captureVideo ? UTType.movie.identifier : UTType.image.identifier]
         if captureVideo {
-            // The camera's best 16:9 HD, like Android. `.typeMedium` recorded 480x360 (4:3): the
-            // resolution slider had only 480p and horizontal videos got black bars on the sides.
             picker.videoQuality = .typeHigh
         }
         picker.delegate = context.coordinator
@@ -51,7 +47,6 @@ struct CameraCaptureView: UIViewControllerRepresentable {
     }
 }
 
-/// Records audio for Android's "Record audio" option: record, stop, listen, then accept.
 struct AudioRecorderView: View {
     let onAccepted: (URL) -> Void
     @Environment(\.dismiss) private var dismiss

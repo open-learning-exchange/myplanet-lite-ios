@@ -20,8 +20,6 @@ struct SurveyResponseIntroView: View {
         }
     }
     let survey: SurveyDocument
-    /// The languages this survey can be read in: the original plus earlier AI translations.
-    /// Switching only changes what is shown; answers are always saved against the original.
     var languageOptions: [SurveyLanguageOption] = []
     let submissionSurvey: SurveyDocument
     let shouldSavePendingOnly: Bool
@@ -70,14 +68,12 @@ struct SurveyResponseIntroView: View {
     @State var activeProgressDraftKey: String? = nil
     @State var selectedSurveyLanguageID: String?
 
-    /// The survey in the language picked on the first screen (the opened one by default).
     var displayedSurvey: SurveyDocument {
         languageOptions.first { $0.id == selectedSurveyLanguageID }?.survey ?? survey
     }
 }
 
 struct SurveyLanguageOption: Identifiable {
-    /// A language code, or "original".
     let id: String
     let label: String
     let survey: SurveyDocument

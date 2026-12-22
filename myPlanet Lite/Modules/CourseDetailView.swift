@@ -140,7 +140,6 @@ struct CourseDetailView: View {
             )
             .submissionCompletionAction {
                 completedRequiredSteps.insert(item.stepIndex)
-                // An exam only submits once its score reaches the passing percentage.
                 if item.isExam {
                     let stepNumber = item.stepIndex + 1
                     passedSteps.insert(stepNumber)

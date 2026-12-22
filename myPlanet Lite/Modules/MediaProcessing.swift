@@ -3,12 +3,7 @@ import AVFoundation
 import UIKit
 import CoreMedia
 
-/// Resolution, quality and trimming for uploaded resources, with the same choices as Android's
-/// upload dialogs (`DashboardResourcesMediaUtils`).
 enum MediaProcessing {
-    // MARK: Images
-
-    /// Android scales images to 40–100 % of their size (90 % by default) and saves JPEG at 90.
     static func resizedJPEG(_ image: UIImage, percent: Double) -> Data? {
         let factor = min(max(percent / 100, 0.4), 1)
         let size = CGSize(width: max(1, (image.size.width * factor).rounded()),
@@ -25,11 +20,8 @@ enum MediaProcessing {
         CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
     }
 
-    // MARK: Video
-
     struct VideoInfo {
         let duration: Double
-        /// Size as displayed, after the recorded orientation.
         let width: Int
         let height: Int
         let fileSize: Int64
@@ -69,8 +61,6 @@ enum MediaProcessing {
         return max(Int64(Double(info.fileSize) * ratio * ratio * durationFactor * 0.95), 64 * 1024)
     }
 
-    /// Exports the chosen segment as MP4, rotated by `rotation` degrees (a multiple of 90) and
-    /// scaled so its short side is `height` (never upscaled).
     static func exportVideo(_ url: URL, height: Int, rotation: Int, start: Double, end: Double) async throws -> URL {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw CocoaError(.fileReadCorruptFile) }
@@ -114,8 +104,6 @@ enum MediaProcessing {
         return output
     }
 
-    // MARK: Audio
-
     static let audioBitrates = [96, 128, 192, 320]
 
     struct AudioInfo {
@@ -134,7 +122,6 @@ enum MediaProcessing {
         return AudioInfo(duration: duration.seconds, bitrateKbps: bitrate)
     }
 
-    /// Android offers the bitrates up to the source's (96 kbps always), highest by default.
     static func allowedAudioBitrates(source: Int?) -> [Int] {
         let limit = source ?? 320
         return audioBitrates.filter { $0 <= limit || $0 == 96 }
@@ -144,7 +131,6 @@ enum MediaProcessing {
         max(Int64(Double(bitrate) * 1000 * seconds / 8 * 1.05), 1024)
     }
 
-    /// Re-encodes the chosen segment as AAC (.m4a) at `bitrate` kbps, like Android's transcoder.
     static func exportAudio(_ url: URL, bitrate: Int, start: Double, end: Double) async throws -> URL {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw CocoaError(.fileReadCorruptFile) }
@@ -195,7 +181,6 @@ enum MediaProcessing {
     }
 }
 
-/// Copies decoded audio into the writer on a background queue.
 private nonisolated final class AudioPump: @unchecked Sendable {
     let reader: AVAssetReader
     let output: AVAssetReaderTrackOutput
@@ -216,7 +201,6 @@ private nonisolated final class AudioPump: @unchecked Sendable {
         }
     }
 
-    /// Runs on `queue` only.
     private func pump() {
         while input.isReadyForMoreMediaData {
             if let buffer = output.copyNextSampleBuffer() {

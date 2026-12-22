@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Android's enterprise tasks: all or my tasks, search, complete or reopen, edit and archive.
 struct EnterpriseTasksView: View {
     let client: EnterprisesClient
     let enterpriseId: String
@@ -206,8 +205,6 @@ struct EnterpriseTaskEditTarget: Identifiable {
     var id: String { task?.id ?? "new" }
 }
 
-/// Creates or edits a task: title, Markdown description with a checklist button, deadline and
-/// assignees chosen from the enterprise members.
 struct EnterpriseTaskEditor: View {
     let client: EnterprisesClient
     let enterprise: EnterpriseSummary
@@ -279,7 +276,6 @@ struct EnterpriseTaskEditor: View {
                 assigned = Set(task.assignees.map(\.id))
             }
             members = (try? await client.members(enterpriseId: enterprise.id)) ?? []
-            // Keep assignees who are no longer members, so editing does not drop them silently.
             for person in task?.assignees ?? [] where !members.contains(where: { $0.id == person.id }) {
                 members.append(person)
             }

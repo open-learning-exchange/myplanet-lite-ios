@@ -3,10 +3,7 @@ import EventKit
 import EventKitUI
 import Combine
 
-// MARK: - Time ranges (Android's CalendarOverlapValidator)
-
 extension TeamMeetup {
-    /// The first day of each occurrence, following Planet's recurrence rules.
     func occurrenceStarts() -> [Date] {
         let calendar = Calendar.current
         let start = startDay
@@ -17,7 +14,6 @@ extension TeamMeetup {
         case "weekly" where !weekdays.isEmpty:
             var result: [Date] = []
             var day = start
-            // A year of weeks is plenty: Planet caps recurrences well below that.
             for _ in 0..<(count * 7 + 7) where result.count < count {
                 if weekdays.contains(calendar.component(.weekday, from: day)) { result.append(day) }
                 guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
@@ -29,7 +25,6 @@ extension TeamMeetup {
         }
     }
 
-    /// Half-open ranges: back-to-back events do not overlap; all-day end dates are inclusive.
     func timeRanges() -> [Range<Date>] {
         let calendar = Calendar.current
         let duration = max(Self.days(from: startDay, to: endDay ?? startDay), 0)
@@ -58,11 +53,6 @@ extension TeamMeetup {
     }
 }
 
-// MARK: - Linked iOS calendars
-
-/// The iPhone's calendars (iCloud, Google, Exchange… whatever the user added in Settings),
-/// standing in for Android's synced Google calendars. Each team or community calendar keeps its
-/// own list of linked calendars, like Android's `GoogleCalendarSelectionStore`.
 @MainActor
 final class DeviceCalendarStore: ObservableObject {
     static let shared = DeviceCalendarStore()
@@ -112,7 +102,6 @@ enum CalendarOverlap: Error {
     }
 }
 
-/// Checks a new event against the other Planet events and the linked iOS calendars.
 @MainActor
 func validateCalendarOverlap(candidate: TeamMeetup, existing: [TeamMeetup], scope: String) throws {
     let ranges = candidate.timeRanges()
@@ -135,7 +124,6 @@ func validateCalendarOverlap(candidate: TeamMeetup, existing: [TeamMeetup], scop
     }
 }
 
-/// Picks which iOS calendars to show next to this calendar's Planet events.
 struct DeviceCalendarPicker: View {
     let scope: String
     @Environment(\.dismiss) private var dismiss
@@ -196,10 +184,7 @@ struct DeviceCalendarPicker: View {
     }
 }
 
-// MARK: - Add to the iOS calendar (Android's "Add to Google Calendar")
-
 extension TeamMeetup {
-    /// One occurrence as an iOS event for the user to review and save, like Android's export.
     func deviceEvent(occurrence day: Date, in store: EKEventStore) -> EKEvent {
         let event = EKEvent(eventStore: store)
         event.title = title
@@ -222,7 +207,6 @@ extension TeamMeetup {
     }
 }
 
-/// iOS's own event editor, so the user chooses the calendar and confirms before saving.
 struct DeviceEventEditor: UIViewControllerRepresentable {
     let event: EKEvent
     let store: EKEventStore
