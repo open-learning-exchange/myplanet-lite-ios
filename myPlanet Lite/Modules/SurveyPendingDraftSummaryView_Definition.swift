@@ -11,8 +11,8 @@ struct SurveyPendingDraftSummaryView: View {
     let authSessionCookie: String
     let onSent: () -> Void
     @Environment(\.dismiss) var dismiss
-    @AppStorage("remembered_username") var rememberedUsername = ""
-    @AppStorage("remembered_password") var rememberedPassword = ""
+    var sessionUsername: String { SessionCredentials.username }
+    var storedSessionPassword: String { SessionCredentials.password }
     @AppStorage("profile_display_name") var profileDisplayName = ""
     @AppStorage("planet_code") var planetCode = ""
     @AppStorage("planet_parent_code") var planetParentCode = ""

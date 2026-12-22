@@ -186,7 +186,7 @@ extension SurveyPendingDraftSummaryView {
         return await submitPublicSurvey()
     }
     var hasAuthenticatedSubmissionContext: Bool {
-        !rememberedUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !sessionUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !authSessionCookie.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     func submitAuthenticatedSurvey() async -> Bool {

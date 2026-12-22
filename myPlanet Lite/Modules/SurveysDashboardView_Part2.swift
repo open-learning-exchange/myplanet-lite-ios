@@ -33,8 +33,8 @@ extension SurveysDashboardView {
             if !authSessionCookie.isEmpty {
                 request.setValue("AuthSession=\(authSessionCookie)", forHTTPHeaderField: "Cookie")
             }
-            if !rememberedUsername.isEmpty, !rememberedPassword.isEmpty {
-                let credentials = "\(rememberedUsername):\(rememberedPassword)"
+            if !sessionUsername.isEmpty, !storedSessionPassword.isEmpty {
+                let credentials = "\(sessionUsername):\(storedSessionPassword)"
                 if let encoded = credentials.data(using: .utf8)?.base64EncodedString() {
                     request.setValue("Basic \(encoded)", forHTTPHeaderField: "Authorization")
                 }
@@ -84,7 +84,7 @@ extension SurveysDashboardView {
         )
     }
     func dashboardStatus(for surveyId: String) -> SurveyStatus {
-        switch SurveyLocalStatusStore.status(username: rememberedUsername, surveyId: surveyId) {
+        switch SurveyLocalStatusStore.status(username: sessionUsername, surveyId: surveyId) {
         case .new: return .new
         case .viewed: return .open
         case .completed: return .finish

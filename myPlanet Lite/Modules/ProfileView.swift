@@ -6,8 +6,8 @@ struct ProfileView: View {
     let username: String
     @Environment(\.dismiss) private var dismiss
     @AppStorage("auth_session") private var cookie = ""
-    @AppStorage("remembered_username") private var savedUsername = ""
-    @AppStorage("remembered_password") private var savedPassword = ""
+    private var savedUsername: String { SessionCredentials.username }
+    private var savedPassword: String { SessionCredentials.password }
     @AppStorage("avatar_image_base64") private var dashboardAvatar = ""
     @AppStorage("profile_display_name") private var dashboardName = ""
     @State private var document: ProfileDocument?

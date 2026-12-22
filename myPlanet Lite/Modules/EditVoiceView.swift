@@ -8,8 +8,8 @@ struct EditVoiceView: View {
     let onSaved: (VoicePost) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("remembered_username") private var username = ""
-    @AppStorage("remembered_password") private var password = ""
+    private var username: String { SessionCredentials.username }
+    private var password: String { SessionCredentials.password }
     @AppStorage("planet_code") private var planetCode = ""
     @AppStorage("planet_parent_code") private var parentCode = ""
     @AppStorage("app_language") private var appLanguage = "en"

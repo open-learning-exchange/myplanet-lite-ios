@@ -5,8 +5,8 @@ import Network
 import Combine
 
 extension TeamsDashboardView {
-    var authUsername: String { username.isEmpty ? rememberedUsername : username }
-    var authPassword: String { sessionPassword.isEmpty ? rememberedPassword : sessionPassword }
+    var authUsername: String { username.isEmpty ? sessionUsername : username }
+    var authPassword: String { sessionPassword.isEmpty ? storedSessionPassword : sessionPassword }
 
     var manageClient: TeamsManageClient {
         TeamsManageClient(

@@ -8,7 +8,7 @@ struct TeamMembersDashboardView: View {
     let serverPlanetCode: String
     let serverParentCode: String
     let isOffline: Bool
-    @AppStorage("remembered_username") private var username = ""
+    private var username: String { SessionCredentials.username }
     @State private var members: [TeamMemberItem] = []
     @State private var requests: [TeamRequestItem] = []
     @State private var searchText = ""

@@ -76,6 +76,7 @@ extension ContentView {
         }
         .task(id: showLogin) {
             guard showLogin else { return }
+            clearSessionIfNotRemembered()
             ensureSelectedServerHost()
             isServerConnected = false
             await updateConnectionStatus(for: selectedServerHost)
@@ -327,17 +328,26 @@ extension ContentView {
             await loadAvatarIfNeeded(host: selectedServerHost, username: rememberedUsername)
         }
     }
+    func clearSessionIfNotRemembered() {
+        guard !isLoggedIn, !rememberMeEnabled else { return }
+        clearSessionData()
+    }
     func logout() {
         let cookie = authSessionCookie
         Task { await LoginActivitySession.close(sessionCookie: cookie) }
-        activeSessionUsername = ""
-        activeSessionPassword = ""
-        authSessionCookie = ""
         isLoggedIn = false
         aiConsentAccepted = false
         rememberMeEnabled = false
         rememberedUsername = ""
         rememberedPassword = ""
+        clearSessionData()
+    }
+    func clearSessionData() {
+        SessionCredentials.clear()
+        SessionCredentials.clearAuthCookies()
+        activeSessionUsername = ""
+        activeSessionPassword = ""
+        authSessionCookie = ""
         avatarUser = ""
         avatarDigest = ""
         avatarImageBase64 = ""
@@ -368,6 +378,7 @@ extension ContentView {
                 await MainActor.run {
                     activeSessionUsername = username
                     activeSessionPassword = password
+                    SessionCredentials.set(username: username, password: password)
                 }
                 storeAuthCookie(from: httpResponse, url: url)
                 await sendLoginActivity(host: host, username: username)

@@ -106,6 +106,9 @@ struct LoginView: View {
 
                     Button {
                         rememberMe.toggle()
+                        if !rememberMe {
+                            clearRememberedCredentials()
+                        }
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: rememberMe ? "checkmark.square" : "square")
@@ -195,6 +198,12 @@ struct LoginView: View {
         }
     }
 
+    private func clearRememberedCredentials() {
+        rememberMeEnabled = false
+        rememberedUsername = ""
+        rememberedPassword = ""
+    }
+
     private func performLogin() {
         onLogin(username, password) { success in
             if success {
@@ -203,9 +212,7 @@ struct LoginView: View {
                     rememberedUsername = username
                     rememberedPassword = password
                 } else {
-                    rememberMeEnabled = false
-                    rememberedUsername = ""
-                    rememberedPassword = ""
+                    clearRememberedCredentials()
                 }
                 onLoginSuccess(username)
             } else {

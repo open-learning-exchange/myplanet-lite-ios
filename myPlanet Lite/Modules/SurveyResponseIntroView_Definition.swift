@@ -33,8 +33,8 @@ struct SurveyResponseIntroView: View {
     @Environment(\.dismiss) var dismiss
     @Environment(\.scenePhase) var scenePhase
     @AppStorage("app_language") var appLanguage = "en"
-    @AppStorage("remembered_username") var rememberedUsername = ""
-    @AppStorage("remembered_password") var rememberedPassword = ""
+    var sessionUsername: String { SessionCredentials.username }
+    var storedSessionPassword: String { SessionCredentials.password }
     @AppStorage("profile_display_name") var profileDisplayName = ""
     @AppStorage("planet_code") var planetCode = ""
     @AppStorage("planet_parent_code") var planetParentCode = ""

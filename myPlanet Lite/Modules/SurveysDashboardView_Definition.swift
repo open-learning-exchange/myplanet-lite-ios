@@ -82,8 +82,8 @@ struct SurveysDashboardView: View {
     let selectedTeamName: String
     let isOffline: Bool
     @AppStorage("app_language") var appLanguage = "en"
-    @AppStorage("remembered_username") var rememberedUsername = ""
-    @AppStorage("remembered_password") var rememberedPassword = ""
+    var sessionUsername: String { SessionCredentials.username }
+    var storedSessionPassword: String { SessionCredentials.password }
     @AppStorage("planet_keys") var planetKeysData = ""
     @AppStorage("planet_ai_models") var planetAIModelsData = ""
     @AppStorage("ai_consent_accepted") var aiConsentAccepted = false

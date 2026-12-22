@@ -189,7 +189,7 @@ extension SurveyResponseIntroView {
         )
     }
     var submissionUsername: String {
-        let remembered = rememberedUsername.trimmingCharacters(in: .whitespacesAndNewlines)
+        let remembered = sessionUsername.trimmingCharacters(in: .whitespacesAndNewlines)
         return remembered.isEmpty ? "anonymous" : remembered
     }
     var couchUserId: String {
@@ -204,10 +204,10 @@ extension SurveyResponseIntroView {
             request.setValue("AuthSession=\(authSessionCookie)", forHTTPHeaderField: "Cookie")
         }
 
-        let username = rememberedUsername.trimmingCharacters(in: .whitespacesAndNewlines)
+        let username = sessionUsername.trimmingCharacters(in: .whitespacesAndNewlines)
         if !username.isEmpty,
-           !rememberedPassword.isEmpty,
-           let encoded = "\(username):\(rememberedPassword)".data(using: .utf8)?.base64EncodedString() {
+           !storedSessionPassword.isEmpty,
+           let encoded = "\(username):\(storedSessionPassword)".data(using: .utf8)?.base64EncodedString() {
             request.setValue("Basic \(encoded)", forHTTPHeaderField: "Authorization")
         }
     }

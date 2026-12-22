@@ -13,8 +13,8 @@ struct TeamsDashboardView: View {
     var sessionPassword = ""
     var embedded = false
     let onBack: () -> Void
-    @AppStorage("remembered_username") var rememberedUsername = ""
-    @AppStorage("remembered_password") var rememberedPassword = ""
+    var sessionUsername: String { SessionCredentials.username }
+    var storedSessionPassword: String { SessionCredentials.password }
     @AppStorage("selected_team_id") var selectedTeamId = ""
     @AppStorage("selected_team_name") var selectedTeamName = ""
     @AppStorage("selected_team_type") var selectedTeamType = ""

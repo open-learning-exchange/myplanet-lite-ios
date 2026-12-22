@@ -187,7 +187,7 @@ extension SurveysDashboardView {
                                         } else {
                                             guard translatingSurveyID == nil else { return }
                                             openedSurveyIDs.insert(item.id)
-                                            SurveyLocalStatusStore.set(.viewed, username: rememberedUsername, surveyId: item.survey.id)
+                                            SurveyLocalStatusStore.set(.viewed, username: sessionUsername, surveyId: item.survey.id)
                                             let draftKey = selectedTab == .drafts ? item.id : nil
                                             Task {
                                                 translatingSurveyID = item.id
@@ -227,7 +227,7 @@ extension SurveysDashboardView {
         .onAppear {
             pendingDrafts = SurveyResponseDraftStore.load()
             responseDrafts = SurveyProgressDraftStore.load().filter {
-                $0.teamId == selectedTeamId && $0.owner.caseInsensitiveCompare(rememberedUsername) == .orderedSame
+                $0.teamId == selectedTeamId && $0.owner.caseInsensitiveCompare(sessionUsername) == .orderedSame
             }
             downloadedSurveys = SurveyDownloadedStore.load()
         }
@@ -237,14 +237,14 @@ extension SurveysDashboardView {
             }
             pendingDrafts = SurveyResponseDraftStore.load()
             responseDrafts = SurveyProgressDraftStore.load().filter {
-                $0.teamId == selectedTeamId && $0.owner.caseInsensitiveCompare(rememberedUsername) == .orderedSame
+                $0.teamId == selectedTeamId && $0.owner.caseInsensitiveCompare(sessionUsername) == .orderedSame
             }
             downloadedSurveys = SurveyDownloadedStore.load()
         }
         .task(id: "\(selectedTeamId)|\(appLanguage)|\(surveyTranslationsEnabled)|\(aiConsentAccepted)|\(isOffline)") {
             pendingDrafts = SurveyResponseDraftStore.load()
             responseDrafts = SurveyProgressDraftStore.load().filter {
-                $0.teamId == selectedTeamId && $0.owner.caseInsensitiveCompare(rememberedUsername) == .orderedSame
+                $0.teamId == selectedTeamId && $0.owner.caseInsensitiveCompare(sessionUsername) == .orderedSame
             }
             downloadedSurveys = SurveyDownloadedStore.load()
             await loadSurveys()
@@ -285,7 +285,7 @@ extension SurveysDashboardView {
             ) {
                 pendingDrafts = SurveyResponseDraftStore.load()
                 responseDrafts = SurveyProgressDraftStore.load().filter {
-                    $0.teamId == selectedTeamId && $0.owner.caseInsensitiveCompare(rememberedUsername) == .orderedSame
+                    $0.teamId == selectedTeamId && $0.owner.caseInsensitiveCompare(sessionUsername) == .orderedSame
                 }
                 downloadedSurveys = SurveyDownloadedStore.load()
                 Task {
@@ -462,8 +462,8 @@ extension SurveysDashboardView {
         if !authSessionCookie.isEmpty {
             request.setValue("AuthSession=\(authSessionCookie)", forHTTPHeaderField: "Cookie")
         }
-        if !rememberedUsername.isEmpty, !rememberedPassword.isEmpty {
-            let credentials = "\(rememberedUsername):\(rememberedPassword)"
+        if !sessionUsername.isEmpty, !storedSessionPassword.isEmpty {
+            let credentials = "\(sessionUsername):\(storedSessionPassword)"
             if let encoded = credentials.data(using: .utf8)?.base64EncodedString() {
                 request.setValue("Basic \(encoded)", forHTTPHeaderField: "Authorization")
             }
