@@ -348,12 +348,6 @@ extension VoicesDashboardView {
     func markdownText(from message: String) -> AttributedString {
         VoiceUIHelper.markdownText(from: message)
     }
-    func relativeTime(from date: Date?) -> String {
-        guard let date else { return "" }
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter.localizedString(for: date, relativeTo: Date())
-    }
     func voiceActionBar(for voice: VoicePost) -> some View {
         HStack(spacing: 12) {
             actionButton(icon: "ic_comment_24", count: voice.commentCount) {

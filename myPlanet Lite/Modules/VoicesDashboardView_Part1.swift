@@ -62,7 +62,7 @@ extension VoicesDashboardView {
                                                     .foregroundColor(.gray)
                                                 Text("•")
                                                     .foregroundColor(.gray)
-                                                Text(relativeTime(from: voice.timestamp))
+                                                VoiceRelativeTimeText(timestamp: voice.timestamp)
                                                     .font(.subheadline)
                                                     .foregroundColor(.gray)
                                             }

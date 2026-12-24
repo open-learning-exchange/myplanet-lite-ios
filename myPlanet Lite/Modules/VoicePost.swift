@@ -4,6 +4,23 @@ import PhotosUI
 import Network
 import Combine
 
+struct VoiceRelativeTimeText: View {
+    let timestamp: Date?
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            Text(Self.text(for: timestamp, now: max(context.date, Date())))
+        }
+    }
+
+    static func text(for timestamp: Date?, now: Date) -> String {
+        guard let timestamp else { return "" }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return formatter.localizedString(for: timestamp, relativeTo: now)
+    }
+}
+
 struct VoicePost: Identifiable {
     let id: String
     var rev: String?
@@ -48,13 +65,6 @@ struct VoicePost: Identifiable {
 
     var segments: [VoiceMessageSegment] {
         parsedSegments
-    }
-
-    func relativeTime() -> String {
-        guard let date = timestamp else { return "" }
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter.localizedString(for: date, relativeTo: Date())
     }
 
     private static func parseMessageContent(from message: String) -> (segments: [VoiceMessageSegment], imagePaths: [String]) {

@@ -138,7 +138,7 @@ extension VoiceDetailView {
                             .foregroundColor(.gray)
                         Text("•")
                             .foregroundColor(.gray)
-                        Text(post.relativeTime())
+                        VoiceRelativeTimeText(timestamp: post.timestamp)
                             .font(.subheadline)
                             .foregroundColor(.gray)
                     }
@@ -198,7 +198,7 @@ extension VoiceDetailView {
                             .foregroundColor(.gray)
                         Text("•")
                             .foregroundColor(.gray)
-                        Text(comment.relativeTime())
+                        VoiceRelativeTimeText(timestamp: comment.timestamp)
                             .font(.caption)
                             .foregroundColor(.gray)
                     }
