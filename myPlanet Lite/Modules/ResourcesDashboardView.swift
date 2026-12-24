@@ -179,7 +179,7 @@ struct ResourcesDashboardView: View {
         let isBusy = model.progress[resource.id] != nil
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
-                Image(icon(for: resource.normalizedType)).resizable().renderingMode(.template)
+                Image(icon(for: resource.format)).resizable().renderingMode(.template)
                     .frame(width: 26, height: 26).foregroundColor(Color("button_primary"))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(resource.title.isEmpty ? (resource.fileName ?? "") : resource.title)
@@ -348,12 +348,17 @@ struct ResourcesDashboardView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func icon(for type: String) -> String {
-        switch type {
-        case "video": return "ic_course_step_video_24"
-        case "audio": return "ic_course_step_audio_24"
-        case "image": return "ic_course_step_image_24"
-        default: return "ic_course_step_pdf_24"
+    private func icon(for format: ResourceFormat) -> String {
+        switch format {
+        case .video: return "ic_course_step_video_24"
+        case .audio: return "ic_course_step_audio_24"
+        case .image: return "ic_course_step_image_24"
+        case .pdf: return "ic_course_step_pdf_24"
+        case .epub: return "ic_resource_epub_24"
+        case .html: return "ic_resource_html_24"
+        case .markdown: return "ic_resource_markdown_24"
+        case .csv: return "ic_resource_csv_24"
+        case .text, .other: return "ic_resource_document_24"
         }
     }
 
