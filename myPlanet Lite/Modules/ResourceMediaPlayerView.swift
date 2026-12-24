@@ -69,7 +69,7 @@ final class ResourceMediaPlayerModel: ObservableObject {
             return
         }
         player.seek(to: CMTime(seconds: position, preferredTimescale: 600)) { [weak self] _ in
-            Task { @MainActor in self?.beginPlayback() }
+            Task { @MainActor [weak self] in self?.beginPlayback() }
         }
     }
 
@@ -77,7 +77,7 @@ final class ResourceMediaPlayerModel: ObservableObject {
         guard timeObserver == nil, statusObserver != nil else { return }
         let interval = CMTime(seconds: 5, preferredTimescale: 600)
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.savePosition() }
+            Task { @MainActor [weak self] in self?.savePosition() }
         }
         player.play()
     }
