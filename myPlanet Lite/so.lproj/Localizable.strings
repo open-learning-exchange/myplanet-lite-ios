@@ -413,6 +413,9 @@
 "dashboard_resources_take_photo" = "Qaado sawir";
 "dashboard_resources_take_video" = "Qaado fiidiyow";
 "dashboard_resources_record_audio" = "Duub cod";
+"dashboard_resources_default_title_photo" = "Sawir - %@";
+"dashboard_resources_default_title_video" = "Fiidiyow - %@";
+"dashboard_resources_default_title_audio" = "Duubis cod - %@";
 "dashboard_resources_record_audio_accept" = "Aqbal";
 "dashboard_resources_record_audio_cancel" = "Jooji";
 "dashboard_resources_audio_preview" = "Hordhaca codka";

@@ -534,6 +534,9 @@
 "dashboard_resources_take_photo" = "Take photo";
 "dashboard_resources_take_video" = "Take video";
 "dashboard_resources_record_audio" = "Record audio";
+"dashboard_resources_default_title_photo" = "Photo - %@";
+"dashboard_resources_default_title_video" = "Video - %@";
+"dashboard_resources_default_title_audio" = "Audio recording - %@";
 "dashboard_resources_record_audio_accept" = "Accept";
 "dashboard_resources_record_audio_cancel" = "Cancel";
 "dashboard_resources_audio_preview" = "Audio preview";

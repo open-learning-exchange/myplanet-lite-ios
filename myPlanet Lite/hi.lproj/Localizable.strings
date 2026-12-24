@@ -413,6 +413,9 @@
 "dashboard_resources_take_photo" = "फोटो लें";
 "dashboard_resources_take_video" = "वीडियो लें";
 "dashboard_resources_record_audio" = "ऑडियो रिकॉर्ड करें";
+"dashboard_resources_default_title_photo" = "फोटो - %@";
+"dashboard_resources_default_title_video" = "वीडियो - %@";
+"dashboard_resources_default_title_audio" = "ऑडियो रिकॉर्डिंग - %@";
 "dashboard_resources_record_audio_accept" = "स्वीकार करें";
 "dashboard_resources_record_audio_cancel" = "रद्द करें";
 "dashboard_resources_audio_preview" = "ऑडियो पूर्वावलोकन";

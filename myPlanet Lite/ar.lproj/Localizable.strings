@@ -413,6 +413,9 @@
 "dashboard_resources_take_photo" = "التقاط صورة";
 "dashboard_resources_take_video" = "التقاط فيديو";
 "dashboard_resources_record_audio" = "تسجيل صوت";
+"dashboard_resources_default_title_photo" = "صورة - %@";
+"dashboard_resources_default_title_video" = "فيديو - %@";
+"dashboard_resources_default_title_audio" = "تسجيل صوتي - %@";
 "dashboard_resources_record_audio_accept" = "موافقة";
 "dashboard_resources_record_audio_cancel" = "إلغاء";
 "dashboard_resources_audio_preview" = "معاينة الصوت";

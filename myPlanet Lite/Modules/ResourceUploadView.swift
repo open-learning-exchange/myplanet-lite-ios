@@ -144,8 +144,9 @@ struct ResourceUploadView: View {
         }
         .sheet(isPresented: $showRecorder) {
             AudioRecorderView { url in
+                let name = captureTitle("dashboard_resources_default_title_audio")
                 setPicked(PickedFile(data: Data(), fileExtension: "m4a", mimeType: "audio/mp4",
-                                     displayName: url.lastPathComponent, sourceURL: url))
+                                     displayName: name, defaultTitle: name, sourceURL: url))
             }
         }
         .onAppear {
@@ -213,12 +214,23 @@ struct ResourceUploadView: View {
 
     private func capture(data: Data?, movieURL: URL?) {
         if let movieURL {
+            let name = captureTitle("dashboard_resources_default_title_video")
             setPicked(PickedFile(data: Data(), fileExtension: "mp4", mimeType: "video/mp4",
-                                 displayName: "video-\(Int(Date().timeIntervalSince1970)).mp4", sourceURL: movieURL))
+                                 displayName: name, defaultTitle: name, sourceURL: movieURL))
         } else if let data, let image = UIImage(data: data) {
+            let name = captureTitle("dashboard_resources_default_title_photo")
             setPicked(PickedFile(data: Data(), fileExtension: "jpg", mimeType: "image/jpeg",
-                                 displayName: "photo-\(Int(Date().timeIntervalSince1970)).jpg", image: image))
+                                 displayName: name, defaultTitle: name, image: image))
         }
+    }
+
+    private func captureTitle(_ key: String) -> String {
+        let bundle = Bundle.main.path(forResource: appLanguage, ofType: "lproj").flatMap { Bundle(path: $0) } ?? .main
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: appLanguage)
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return String(format: bundle.localizedString(forKey: key, value: nil, table: nil), formatter.string(from: Date()))
     }
 
     private func loadFile(_ url: URL) {
@@ -244,7 +256,7 @@ struct ResourceUploadView: View {
         if let old = picked?.sourceURL, old != file.sourceURL { try? FileManager.default.removeItem(at: old) }
         picked = file
         if title.isEmpty {
-            title = (file.displayName as NSString).deletingPathExtension
+            title = file.defaultTitle ?? (file.displayName as NSString).deletingPathExtension
         }
         player?.pause()
         player = nil
@@ -428,6 +440,7 @@ private struct PickedFile {
     let fileExtension: String
     let mimeType: String
     let displayName: String
+    var defaultTitle: String? = nil
     var sourceURL: URL? = nil
     var image: UIImage? = nil
 }

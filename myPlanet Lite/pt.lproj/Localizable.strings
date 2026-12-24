@@ -413,6 +413,9 @@
 "dashboard_resources_take_photo" = "Tirar foto";
 "dashboard_resources_take_video" = "Gravar vídeo";
 "dashboard_resources_record_audio" = "Gravar áudio";
+"dashboard_resources_default_title_photo" = "Foto - %@";
+"dashboard_resources_default_title_video" = "Vídeo - %@";
+"dashboard_resources_default_title_audio" = "Gravação de áudio - %@";
 "dashboard_resources_record_audio_accept" = "Aceitar";
 "dashboard_resources_record_audio_cancel" = "Cancelar";
 "dashboard_resources_audio_preview" = "Pré-visualização de áudio";
