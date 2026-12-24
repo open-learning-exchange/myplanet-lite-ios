@@ -8,13 +8,17 @@ struct ResourceDocument: Decodable, Identifiable, Hashable {
     let createdDate: Int64?
     let isDownloadable: Bool
     let attachmentNames: [String]
+    let subjects: [String]
+    let levels: [String]
+    let openWhichFile: String?
 
     enum CodingKeys: String, CodingKey {
-        case id = "_id", title, filename, mediaType, createdDate, isDownloadable
+        case id = "_id", title, filename, mediaType, createdDate, isDownloadable, subject, level, openWhichFile
         case attachments = "_attachments"
     }
 
-    init(id: String, title: String, fileName: String?, mediaType: String?, createdDate: Int64?) {
+    init(id: String, title: String, fileName: String?, mediaType: String?, createdDate: Int64?,
+         subjects: [String] = [], levels: [String] = []) {
         self.id = id
         self.title = title
         self.filename = fileName
@@ -22,6 +26,9 @@ struct ResourceDocument: Decodable, Identifiable, Hashable {
         self.createdDate = createdDate
         self.isDownloadable = true
         self.attachmentNames = fileName.map { [$0] } ?? []
+        self.subjects = subjects
+        self.levels = levels
+        self.openWhichFile = nil
     }
 
     init(from decoder: Decoder) throws {
@@ -46,12 +53,28 @@ struct ResourceDocument: Decodable, Identifiable, Hashable {
         }
         let attachments = try? box.decodeIfPresent([String: ResourceAttachmentStub].self, forKey: .attachments)
         attachmentNames = (attachments ?? [:]).keys.sorted()
+        subjects = Self.values(in: box, for: .subject)
+        levels = Self.values(in: box, for: .level)
+        openWhichFile = try? box.decodeIfPresent(String.self, forKey: .openWhichFile)
+    }
+
+    private static func values(in box: KeyedDecodingContainer<CodingKeys>, for key: CodingKeys) -> [String] {
+        if let list = try? box.decodeIfPresent([String].self, forKey: key) { return list }
+        if let value = try? box.decodeIfPresent(String.self, forKey: key), !value.isEmpty { return [value] }
+        return []
     }
 
     var fileName: String? {
-        if let filename, !filename.isEmpty, attachmentNames.isEmpty || attachmentNames.contains(filename) { return filename }
-        return attachmentNames.first
+        for candidate in [openWhichFile, filename] {
+            guard let name = candidate?.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")), !name.isEmpty else { continue }
+            if attachmentNames.isEmpty || attachmentNames.contains(name) { return name }
+        }
+        return attachmentNames.first { $0.lowercased() == "index.html" }
+            ?? attachmentNames.first { ["html", "htm"].contains(($0 as NSString).pathExtension.lowercased()) }
+            ?? attachmentNames.first
     }
+
+    var format: ResourceFormat { ResourceFormat.detect(mediaType: mediaType, fileName: fileName) }
 
     var normalizedType: String {
         let value = (mediaType ?? "").lowercased()
@@ -71,6 +94,28 @@ struct ResourceDocument: Decodable, Identifiable, Hashable {
 }
 
 private struct ResourceAttachmentStub: Decodable {}
+
+struct ResourceQuery: Equatable {
+    var source: ResourcesSource = .community
+    var teamId = ""
+    var text = ""
+    var type: ResourceTypeFilter = .all
+    var sort: ResourceSort = .name
+    var descending = false
+    var isOffline = false
+    var subject: String?
+    var level: String?
+    var isShelfOnly = false
+
+    func matches(_ resource: ResourceDocument, shelf: Set<String>) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (trimmed.isEmpty || resource.title.localizedCaseInsensitiveContains(trimmed))
+            && (type == .all || resource.normalizedType == type.rawValue)
+            && (subject == nil || resource.subjects.contains { $0.caseInsensitiveCompare(subject ?? "") == .orderedSame })
+            && (level == nil || resource.levels.contains { $0.caseInsensitiveCompare(level ?? "") == .orderedSame })
+            && (!isShelfOnly || shelf.contains(resource.id))
+    }
+}
 
 enum ResourceTypeFilter: String, CaseIterable, Identifiable {
     case all, pdf, video, image, audio
@@ -110,13 +155,20 @@ struct ResourcesAPIClient {
     let password: String
     let sessionCookie: String
 
-    func communityResources(query: String, type: ResourceTypeFilter, descending: Bool, skip: Int, limit: Int) async throws -> [ResourceDocument] {
-        var selector: [String: Any] = ["_id": ["$gt": NSNull()], "privateFor": ["$exists": false]]
-        applyFilters(to: &selector, query: query, type: type)
-        return try await findResources(selector: selector, descending: descending, skip: skip, limit: limit)
+    func communityResources(_ query: ResourceQuery, shelf: Set<String>, skip: Int, limit: Int) async throws -> [ResourceDocument] {
+        var selector: [String: Any]
+        if query.isShelfOnly {
+            guard !shelf.isEmpty else { return [] }
+            selector = ["_id": ["$in": shelf.sorted()]]
+        } else {
+            selector = ["_id": ["$gt": NSNull()], "privateFor": ["$exists": false]]
+        }
+        applyFilters(to: &selector, query: query)
+        return try await findResources(selector: selector, descending: query.descending, skip: skip, limit: limit)
     }
 
-    func teamResources(teamId: String, query: String, type: ResourceTypeFilter, descending: Bool) async throws -> [ResourceDocument] {
+    func teamResources(_ query: ResourceQuery, shelf: Set<String>) async throws -> [ResourceDocument] {
+        let teamId = query.teamId
         guard !teamId.isEmpty else { return [] }
         let links = (try? await object(path: "db/teams/_find", method: "POST", body: [
             "selector": ["docType": "resourceLink", "teamId": teamId], "fields": ["resourceId"], "limit": 1000
@@ -127,16 +179,19 @@ struct ResourcesAPIClient {
         var alternatives: [[String: Any]] = [["privateFor.teams": teamId]]
         if !ids.isEmpty { alternatives.insert(["_id": ["$in": ids]], at: 0) }
         var selector: [String: Any] = ["$or": alternatives]
-        applyFilters(to: &selector, query: query, type: type)
-        return try await findResources(selector: selector, descending: descending, skip: 0, limit: 1000)
+        applyFilters(to: &selector, query: query)
+        let docs = try await findResources(selector: selector, descending: query.descending, skip: 0, limit: 1000)
+        return query.isShelfOnly ? docs.filter { shelf.contains($0.id) } : docs
     }
 
-    private func applyFilters(to selector: inout [String: Any], query: String, type: ResourceTypeFilter) {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func applyFilters(to selector: inout [String: Any], query: ResourceQuery) {
+        let trimmed = query.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
             selector["title"] = ["$regex": "(?i)\(NSRegularExpression.escapedPattern(for: trimmed))"]
         }
-        if type != .all { selector["mediaType"] = type.rawValue }
+        if query.type != .all { selector["mediaType"] = query.type.rawValue }
+        if let subject = query.subject { selector["subject"] = ["$in": [subject]] }
+        if let level = query.level { selector["level"] = ["$in": [level]] }
     }
 
     private func findResources(selector: [String: Any], descending: Bool, skip: Int, limit: Int) async throws -> [ResourceDocument] {
@@ -328,6 +383,8 @@ enum ResourceDownloadsStore {
         let fileName: String?
         let mediaType: String?
         let createdDate: Int64?
+        let subjects: [String]?
+        let levels: [String]?
     }
 
     static var root: URL {
@@ -345,21 +402,24 @@ enum ResourceDownloadsStore {
 
     static func savedResources() -> [ResourceDocument] {
         readIndex().values.map {
-            ResourceDocument(id: $0.id, title: $0.title, fileName: $0.fileName, mediaType: $0.mediaType, createdDate: $0.createdDate)
+            ResourceDocument(
+                id: $0.id, title: $0.title, fileName: $0.fileName, mediaType: $0.mediaType, createdDate: $0.createdDate,
+                subjects: $0.subjects ?? [], levels: $0.levels ?? []
+            )
         }.filter { localURL(for: $0) != nil }
     }
 
     @discardableResult
     static func save(_ data: Data, for resource: ResourceDocument) throws -> URL {
         let name = resource.fileName ?? resource.id
-        let folder = root.appendingPathComponent(resource.id, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appendingPathComponent(name)
+        let url = root.appendingPathComponent(resource.id, isDirectory: true).appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
         var index = readIndex()
         index[resource.id] = Saved(
             id: resource.id, title: resource.title, fileName: name,
-            mediaType: resource.mediaType, createdDate: resource.createdDate
+            mediaType: resource.mediaType, createdDate: resource.createdDate,
+            subjects: resource.subjects, levels: resource.levels
         )
         writeIndex(index)
         return url
@@ -368,15 +428,15 @@ enum ResourceDownloadsStore {
     @discardableResult
     static func save(fileAt file: URL, for resource: ResourceDocument) throws -> URL {
         let name = resource.fileName ?? resource.id
-        let folder = root.appendingPathComponent(resource.id, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appendingPathComponent(name)
+        let url = root.appendingPathComponent(resource.id, isDirectory: true).appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: url)
         try FileManager.default.moveItem(at: file, to: url)
         var index = readIndex()
         index[resource.id] = Saved(
             id: resource.id, title: resource.title, fileName: name,
-            mediaType: resource.mediaType, createdDate: resource.createdDate
+            mediaType: resource.mediaType, createdDate: resource.createdDate,
+            subjects: resource.subjects, levels: resource.levels
         )
         writeIndex(index)
         return url
