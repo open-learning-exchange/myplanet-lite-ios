@@ -200,6 +200,7 @@ struct CourseDetailView: View {
                 choices: question.choices, correctChoice: question.correctChoice,
                 correctChoices: question.correctChoices,
                 hasOtherOption: question.hasOtherOption, scaleMax: question.scaleMax,
+                scaleLabels: question.scaleLabels,
                 marks: question.marks, isExam: isExam,
                 isOptionalSurveyQuestion: question.isOptionalSurveyQuestion
             )

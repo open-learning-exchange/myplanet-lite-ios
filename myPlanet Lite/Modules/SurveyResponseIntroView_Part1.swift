@@ -413,7 +413,11 @@ extension SurveyResponseIntroView {
         case "selectmultiple":
             multipleChoiceInput(question, key: key)
         case "ratingscale":
-            ratingScaleInput(question, key: key)
+            if question.visibleScaleLabels(maximumRating: surveyScaleMaximum(question.scaleMax)).isEmpty {
+                ratingScaleInput(question, key: key)
+            } else {
+                labelledRatingScaleInput(question, key: key)
+            }
         default:
             underlinedRawTextField(
                 localizedText("survey_response_text_answer"),

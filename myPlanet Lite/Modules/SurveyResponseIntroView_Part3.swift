@@ -113,7 +113,7 @@ extension SurveyResponseIntroView {
         ]
     }
     func questionPayload(_ question: SurveyQuestion) -> [String: Any] {
-        [
+        var payload: [String: Any] = [
             "body": question.body,
             "type": question.type ?? "input",
             "correctChoice": correctChoicePayload(question),
@@ -122,6 +122,8 @@ extension SurveyResponseIntroView {
             "hasOtherOption": question.hasOtherOption,
             "scaleMax": question.scaleMax ?? NSNull()
         ]
+        payload["scaleLabels"] = question.scaleLabels
+        return payload
     }
     func choicePayload(_ choice: SurveyQuestionChoice) -> [String: Any] {
         [

@@ -182,6 +182,15 @@ extension SurveysDashboardView {
                 guard let text = await translateText(choice.text, apiKey: apiKey) else { return nil }
                 choices.append(SurveyQuestionChoice(id: choice.id, text: text, isOther: choice.isOther))
             }
+            var scaleLabels: [String]?
+            if let labels = question.scaleLabels {
+                var translatedLabels: [String] = []
+                for label in labels {
+                    guard let text = await translateText(label, apiKey: apiKey) else { return nil }
+                    translatedLabels.append(text)
+                }
+                scaleLabels = translatedLabels
+            }
             translated.append(SurveyQuestion(
                 id: question.id,
                 body: body,
@@ -190,6 +199,7 @@ extension SurveysDashboardView {
                 correctChoice: question.correctChoice,
                 hasOtherOption: question.hasOtherOption,
                 scaleMax: question.scaleMax,
+                scaleLabels: scaleLabels,
                 marks: question.marks,
                 isExam: question.isExam,
                 isOptionalSurveyQuestion: question.isOptionalSurveyQuestion
@@ -266,7 +276,10 @@ extension SurveysDashboardView {
         guard let data = UserDefaults.standard.data(forKey: translationCacheKey(for: survey, language: language)) else {
             return nil
         }
-        return try? JSONDecoder().decode(SurveyDocument.self, from: data)
+        guard let cached = try? JSONDecoder().decode(SurveyDocument.self, from: data) else { return nil }
+        let hasScaleLabels = survey.questions.contains { $0.scaleLabels != nil }
+        if hasScaleLabels, !cached.questions.contains(where: { $0.scaleLabels != nil }) { return nil }
+        return cached
     }
     func saveCachedTranslation(_ translatedSurvey: SurveyDocument, for originalSurvey: SurveyDocument) {
         guard let data = try? JSONEncoder().encode(translatedSurvey) else { return }

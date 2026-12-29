@@ -13,6 +13,7 @@ nonisolated struct SurveyQuestion: Codable {
     let correctChoices: [String]
     let hasOtherOption: Bool
     let scaleMax: Int?
+    let scaleLabels: [String]?
     let marks: Int?
     let isExam: Bool
     let isOptionalSurveyQuestion: Bool
@@ -26,6 +27,7 @@ nonisolated struct SurveyQuestion: Codable {
         correctChoices: [String]? = nil,
         hasOtherOption: Bool = false,
         scaleMax: Int? = nil,
+        scaleLabels: [String]? = nil,
         marks: Int? = nil,
         isExam: Bool = false,
         isOptionalSurveyQuestion: Bool = false
@@ -38,6 +40,7 @@ nonisolated struct SurveyQuestion: Codable {
         self.correctChoices = correctChoices ?? correctChoice.map { [$0] } ?? []
         self.hasOtherOption = hasOtherOption
         self.scaleMax = scaleMax
+        self.scaleLabels = scaleLabels
         self.marks = marks
         self.isExam = isExam
         self.isOptionalSurveyQuestion = isOptionalSurveyQuestion
@@ -52,6 +55,7 @@ nonisolated struct SurveyQuestion: Codable {
         case correctChoice
         case hasOtherOption
         case scaleMax
+        case scaleLabels
         case marks
         case isExam
         case optional
@@ -72,6 +76,7 @@ nonisolated struct SurveyQuestion: Codable {
         correctChoice = normalizedCorrectChoices.first
         hasOtherOption = (try? container.decodeIfPresent(Bool.self, forKey: .hasOtherOption)) ?? false
         scaleMax = container.decodeFlexibleIntIfPresent(forKey: .scaleMax)
+        scaleLabels = (try? container.decodeIfPresent([String?].self, forKey: .scaleLabels))?.map { $0 ?? "" }
         marks = container.decodeFlexibleIntIfPresent(forKey: .marks)
         isExam = (try? container.decodeIfPresent(Bool.self, forKey: .isExam)) ?? false
         let optionalFlag = (try? container.decodeIfPresent(Bool.self, forKey: .optional)) ?? false
@@ -94,6 +99,7 @@ nonisolated struct SurveyQuestion: Codable {
         }
         try container.encode(hasOtherOption, forKey: .hasOtherOption)
         try container.encodeIfPresent(scaleMax, forKey: .scaleMax)
+        try container.encodeIfPresent(scaleLabels, forKey: .scaleLabels)
         try container.encodeIfPresent(marks, forKey: .marks)
         try container.encode(isExam, forKey: .isExam)
         try container.encode(isOptionalSurveyQuestion, forKey: .isOptional)

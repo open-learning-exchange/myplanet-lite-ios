@@ -25,10 +25,30 @@ extension SurveyQuestion {
             correctChoices: source.correctChoices,
             hasOtherOption: source.hasOtherOption,
             scaleMax: source.scaleMax,
+            scaleLabels: mergedScaleLabels(from: source),
             marks: source.marks,
             isExam: source.isExam,
             isOptionalSurveyQuestion: source.isOptionalSurveyQuestion
         )
+    }
+
+    func mergedScaleLabels(from source: SurveyQuestion) -> [String]? {
+        source.scaleLabels?.enumerated().map { index, label in
+            guard !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let translated = scaleLabels, translated.indices.contains(index),
+                  !translated[index].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return label
+            }
+            return translated[index]
+        }
+    }
+
+    func visibleScaleLabels(maximumRating: Int) -> [String] {
+        let source = scaleLabels ?? []
+        let labels = (0..<maximumRating).map { index in
+            source.indices.contains(index) ? source[index].trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        }
+        return labels.contains { !$0.isEmpty } ? labels : []
     }
 
     func originalChoice(for choice: SurveyQuestionChoice) -> SurveyQuestionChoice {

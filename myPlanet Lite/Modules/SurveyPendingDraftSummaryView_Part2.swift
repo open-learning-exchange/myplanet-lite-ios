@@ -59,7 +59,7 @@ extension SurveyPendingDraftSummaryView {
             "passingPercentage": draft.submissionSurvey.passingPercentage ?? NSNull(),
             "teamShareAllowed": draft.submissionSurvey.teamShareAllowed ?? false,
             "questions": draft.submissionSurvey.questions.map { question in
-                [
+                var payload: [String: Any] = [
                     "body": question.body,
                     "type": question.type ?? "input",
                     "correctChoice": question.correctChoice ?? NSNull(),
@@ -69,7 +69,9 @@ extension SurveyPendingDraftSummaryView {
                     },
                     "hasOtherOption": question.hasOtherOption,
                     "scaleMax": question.scaleMax ?? NSNull()
-                ] as [String: Any]
+                ]
+                payload["scaleLabels"] = question.scaleLabels
+                return payload
             },
             "description": draft.submissionSurvey.description ?? NSNull()
         ]
