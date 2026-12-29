@@ -129,6 +129,9 @@
 "courses_all_offline" = "Available courses require a connection.";
 "courses_empty" = "No courses are available in this section.";
 "courses_untitled" = "Untitled course";
+"courses_rate_title" = "Rate this course";
+"courses_rate_action" = "Rate course";
+"courses_rate_load_error" = "Your rating could not be loaded. Please try again.";
 "courses_open" = "Open";
 "courses_filter_all" = "All categories";
 "courses_filter_title" = "Course category";

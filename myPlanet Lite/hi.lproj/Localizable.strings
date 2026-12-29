@@ -480,6 +480,9 @@
 "team_members_error_server" = "सर्वर अनुरोध पूरा नहीं कर सका।";
 "team_members_error_response" = "सर्वर ने अमान्य प्रतिक्रिया दी।";
 "courses_untitled" = "बिना शीर्षक का कोर्स";
+"courses_rate_title" = "इस कोर्स को रेटिंग दें";
+"courses_rate_action" = "कोर्स को रेटिंग दें";
+"courses_rate_load_error" = "आपकी रेटिंग लोड नहीं हो सकी। फिर से प्रयास करें।";
 "courses_no_steps" = "इस कोर्स में कोई चरण नहीं है।";
 "courses_step_format" = "चरण %d / %d";
 "courses_resource" = "कोर्स संसाधन";

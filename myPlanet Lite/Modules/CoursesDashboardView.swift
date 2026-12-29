@@ -8,6 +8,8 @@ struct CoursesDashboardView: View {
     @State private var selectedCourse: CourseLaunchSelection?
     @State private var overviewCourse: CourseDocument?
     @State private var previewCourse: CourseDocument?
+    @State private var ratingSelection: CourseRatingSelection?
+    @State private var ratingMessageKey: String?
     @State private var showFilters = false
     @State private var searchText = ""
 
@@ -60,6 +62,19 @@ struct CoursesDashboardView: View {
         .padding(.horizontal, 24).padding(.top, 10)
         .task(id: isOffline) { await model.load() }
         .sheet(isPresented: $showFilters) { filterSheet }
+        .sheet(item: $ratingSelection) { selection in
+            ResourceRatingView(
+                titleKey: "courses_rate_title", itemTitle: selection.course.courseTitle, current: selection.current
+            ) { rate, comment in
+                await model.rate(selection.course, rate: rate, comment: comment)
+            }
+        }
+        .alert(
+            Text(LocalizedStringKey(ratingMessageKey ?? "")),
+            isPresented: Binding(get: { ratingMessageKey != nil }, set: { if !$0 { ratingMessageKey = nil } })
+        ) {
+            Button(LocalizedStringKey("close"), role: .cancel) { ratingMessageKey = nil }
+        }
         .sheet(item: $previewCourse) { course in
             CourseEnrollmentPreviewView(course: course) {
                 await model.setEnrollment(course, enrolled: true)
@@ -161,7 +176,9 @@ struct CoursesDashboardView: View {
                 HStack {
                     Text(String(format: String(localized: course.steps.count == 1 ? "courses_steps_singular" : "courses_steps_plural"), course.steps.count))
                     Spacer(minLength: 4)
-                    if let rating = model.averageRating(for: course) {
+                    if model.selectedTab == .mine {
+                        ratingButton(course)
+                    } else if let rating = model.averageRating(for: course) {
                         Text(verbatim: "\(rating.formatted(.number.precision(.fractionLength(1)))) ★")
                     }
                 }
@@ -182,6 +199,44 @@ struct CoursesDashboardView: View {
                 overviewCourse = course
             } else {
                 previewCourse = course
+            }
+        }
+    }
+
+    private func ratingButton(_ course: CourseDocument) -> some View {
+        let average = model.averageRating(for: course)?.formatted(.number.precision(.fractionLength(1)))
+        return Button { openRating(course) } label: {
+            Group {
+                if model.ratingLoadingID == course.id {
+                    ProgressView()
+                } else if let average {
+                    Text(verbatim: "\(average) ★")
+                } else {
+                    Image(systemName: "star").foregroundColor(Color("button_primary"))
+                }
+            }
+            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -12)
+        .accessibilityLabel(Text(LocalizedStringKey("courses_rate_action")))
+        .accessibilityValue(Text(verbatim: average ?? ""))
+    }
+
+    private func openRating(_ course: CourseDocument) {
+        guard !isOffline else {
+            ratingMessageKey = "resources_requires_connection"
+            return
+        }
+        Task {
+            do {
+                let current = try await model.ownRating(for: course)
+                ratingSelection = CourseRatingSelection(course: course, current: current)
+            } catch is CancellationError {
+                return
+            } catch {
+                ratingMessageKey = "courses_rate_load_error"
             }
         }
     }
@@ -221,6 +276,12 @@ struct CoursesDashboardView: View {
         VStack(spacing: 12) { Spacer(); Image(systemName: image).font(.largeTitle); Text(LocalizedStringKey(key)).multilineTextAlignment(.center); Spacer() }
             .foregroundColor(.secondary).frame(maxWidth: .infinity)
     }
+}
+
+private struct CourseRatingSelection: Identifiable {
+    let course: CourseDocument
+    let current: ResourceRating?
+    var id: String { course.id }
 }
 
 private struct CourseLaunchSelection: Identifiable {

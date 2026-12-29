@@ -480,6 +480,9 @@
 "team_members_error_server" = "تعذّر على الخادم إكمال الطلب.";
 "team_members_error_response" = "أعاد الخادم استجابة غير صالحة.";
 "courses_untitled" = "دورة بلا عنوان";
+"courses_rate_title" = "قيّم هذه الدورة";
+"courses_rate_action" = "تقييم الدورة";
+"courses_rate_load_error" = "تعذر تحميل تقييمك. حاول مرة أخرى.";
 "courses_no_steps" = "لا تحتوي هذه الدورة على خطوات.";
 "courses_step_format" = "الخطوة %d من %d";
 "courses_resource" = "مورد الدورة";

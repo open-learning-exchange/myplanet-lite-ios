@@ -7,6 +7,10 @@ struct ResourceRating: Equatable {
     let ownComment: String
 }
 
+enum RatingType: String {
+    case resource, course
+}
+
 struct ResourceLibraryClient {
     let writer: PlanetDocumentWriter
     let planetCode: String
@@ -38,9 +42,9 @@ struct ResourceLibraryClient {
         }
     }
 
-    func ratings(for ids: [String]) async throws -> [String: ResourceRating] {
+    func ratings(for ids: [String], type: RatingType = .resource) async throws -> [String: ResourceRating] {
         guard !ids.isEmpty else { return [:] }
-        let selector: [String: Any] = ["type": "resource", "item": ["$in": ids]]
+        let selector: [String: Any] = ["type": type.rawValue, "item": ["$in": ids]]
         let docs = try await find([
             "selector": selector, "fields": ["item", "rate", "comment", "user.name"], "limit": 50000
         ])
@@ -55,16 +59,16 @@ struct ResourceLibraryClient {
         }
     }
 
-    func rate(_ resource: ResourceDocument, rate: Int, comment: String) async throws {
+    func rate(itemId: String, title: String, type: RatingType, rate: Int, comment: String) async throws {
         let user = try await userDocument()
         try await retryingConflict {
-            let selector: [String: Any] = ["type": "resource", "item": resource.id, "user.name": username]
+            let selector: [String: Any] = ["type": type.rawValue, "item": itemId, "user.name": username]
             var document = try await find(["selector": selector, "limit": 1]).first ?? [:]
             let now = PlanetDocumentWriter.now
             if document["createdTime"] == nil { document["createdTime"] = now }
-            document["type"] = "resource"
-            document["item"] = resource.id
-            document["title"] = resource.title
+            document["type"] = type.rawValue
+            document["item"] = itemId
+            document["title"] = title
             document["rate"] = rate
             document["comment"] = comment
             document["time"] = now

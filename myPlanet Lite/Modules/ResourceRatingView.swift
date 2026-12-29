@@ -1,7 +1,8 @@
 import SwiftUI
 
 struct ResourceRatingView: View {
-    let resource: ResourceDocument
+    let titleKey: String
+    let itemTitle: String
     let current: ResourceRating?
     let onSubmit: (Int, String) async -> Bool
     @Environment(\.dismiss) private var dismiss
@@ -10,8 +11,12 @@ struct ResourceRatingView: View {
     @State private var isSaving = false
     @State private var hasFailed = false
 
-    init(resource: ResourceDocument, current: ResourceRating?, onSubmit: @escaping (Int, String) async -> Bool) {
-        self.resource = resource
+    init(
+        titleKey: String, itemTitle: String, current: ResourceRating?,
+        onSubmit: @escaping (Int, String) async -> Bool
+    ) {
+        self.titleKey = titleKey
+        self.itemTitle = itemTitle
         self.current = current
         self.onSubmit = onSubmit
         _rate = State(initialValue: current?.ownRate ?? 0)
@@ -22,7 +27,7 @@ struct ResourceRatingView: View {
         NavigationStack {
             Form {
                 Section {
-                    Text(resource.title).font(.headline)
+                    Text(itemTitle).font(.headline)
                     HStack(spacing: 8) {
                         ForEach(1...5, id: \.self) { value in
                             Button { rate = value } label: {
@@ -43,7 +48,7 @@ struct ResourceRatingView: View {
                     Text(LocalizedStringKey("resources_rate_error")).foregroundColor(.red)
                 }
             }
-            .navigationTitle(Text(LocalizedStringKey("resources_rate_title")))
+            .navigationTitle(Text(LocalizedStringKey(titleKey)))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

@@ -89,7 +89,9 @@ final class ResourcesDashboardViewModel: ObservableObject {
 
     func rate(_ resource: ResourceDocument, rate: Int, comment: String, library: ResourceLibraryClient) async -> Bool {
         do {
-            try await library.rate(resource, rate: rate, comment: comment)
+            try await library.rate(
+                itemId: resource.id, title: resource.title, type: .resource, rate: rate, comment: comment
+            )
         } catch {
             return false
         }

@@ -480,6 +480,9 @@
 "team_members_error_server" = "O servidor não conseguiu concluir a solicitação.";
 "team_members_error_response" = "O servidor retornou uma resposta inválida.";
 "courses_untitled" = "Curso sem título";
+"courses_rate_title" = "Avalie este curso";
+"courses_rate_action" = "Avaliar curso";
+"courses_rate_load_error" = "Não foi possível carregar sua avaliação. Tente novamente.";
 "courses_no_steps" = "Este curso não tem etapas.";
 "courses_step_format" = "Etapa %d de %d";
 "courses_resource" = "Recurso do curso";

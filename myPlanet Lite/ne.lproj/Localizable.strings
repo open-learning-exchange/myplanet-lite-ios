@@ -480,6 +480,9 @@
 "team_members_error_server" = "सर्भरले अनुरोध पूरा गर्न सकेन।";
 "team_members_error_response" = "सर्भरले अमान्य प्रतिक्रिया फर्कायो।";
 "courses_untitled" = "शीर्षक नभएको कोर्स";
+"courses_rate_title" = "यो कोर्सको मूल्याङ्कन गर्नुहोस्";
+"courses_rate_action" = "कोर्सको मूल्याङ्कन गर्नुहोस्";
+"courses_rate_load_error" = "तपाईंको मूल्याङ्कन लोड गर्न सकिएन। फेरि प्रयास गर्नुहोस्।";
 "courses_no_steps" = "यो कोर्समा कुनै चरण छैन।";
 "courses_step_format" = "चरण %d मध्ये %d";
 "courses_resource" = "कोर्सको स्रोत";

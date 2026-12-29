@@ -114,7 +114,9 @@ struct ResourcesDashboardView: View {
             }
         }
         .sheet(item: $rating) { resource in
-            ResourceRatingView(resource: resource, current: model.ratings[resource.id]) { rate, comment in
+            ResourceRatingView(
+                titleKey: "resources_rate_title", itemTitle: resource.title, current: model.ratings[resource.id]
+            ) { rate, comment in
                 await model.rate(resource, rate: rate, comment: comment, library: library)
             }
         }

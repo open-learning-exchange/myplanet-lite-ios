@@ -129,6 +129,9 @@
 "courses_all_offline" = "Los cursos disponibles requieren conexión.";
 "courses_empty" = "No hay cursos disponibles en esta sección.";
 "courses_untitled" = "Curso sin título";
+"courses_rate_title" = "Califica este curso";
+"courses_rate_action" = "Calificar curso";
+"courses_rate_load_error" = "No se pudo cargar tu calificación. Inténtalo de nuevo.";
 "courses_open" = "Abrir";
 "courses_filter_all" = "Todas las categorías";
 "courses_filter_title" = "Categoría del curso";

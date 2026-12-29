@@ -17,6 +17,7 @@ final class CoursesDashboardViewModel: ObservableObject {
     @Published var hasMore = true
     @Published var actionCourseIDs = Set<String>()
     @Published var errorKey: String?
+    @Published var ratingLoadingID: String?
 
     let repository: CoursesRepository
     let isOffline: Bool
@@ -116,6 +117,35 @@ final class CoursesDashboardViewModel: ObservableObject {
         let ids = Array(Set(courses.map(\.id)))
         guard let fetched = try? await repository.client.averageRatings(courseIds: ids) else { return }
         for id in ids { ratings[id] = fetched[id] }
+    }
+
+    func ownRating(for course: CourseDocument) async throws -> ResourceRating? {
+        guard ratingLoadingID == nil else { throw CancellationError() }
+        ratingLoadingID = course.id; defer { ratingLoadingID = nil }
+        return try await ratingClient.ratings(for: [course.id], type: .course)[course.id]
+    }
+
+    func rate(_ course: CourseDocument, rate: Int, comment: String) async -> Bool {
+        do {
+            try await ratingClient.rate(
+                itemId: course.id, title: course.courseTitle, type: .course, rate: rate, comment: comment
+            )
+        } catch {
+            return false
+        }
+        await loadRatings(courses: [course])
+        return true
+    }
+
+    private var ratingClient: ResourceLibraryClient {
+        let session = repository.client.session
+        return ResourceLibraryClient(
+            writer: PlanetDocumentWriter(
+                baseURL: session.baseURL, username: session.username,
+                password: session.password, sessionCookie: session.sessionCookie
+            ),
+            planetCode: session.serverCode, parentCode: session.parentCode
+        )
     }
 
     func averageRating(for course: CourseDocument) -> Double? {

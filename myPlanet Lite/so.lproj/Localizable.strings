@@ -480,6 +480,9 @@
 "team_members_error_server" = "Server-ku ma dhammaystiri karin codsiga.";
 "team_members_error_response" = "Server-ku wuxuu soo celiyay jawaab aan sax ahayn.";
 "courses_untitled" = "Koorso aan cinwaan lahayn";
+"courses_rate_title" = "Qiimee koorsadan";
+"courses_rate_action" = "Qiimee koorsada";
+"courses_rate_load_error" = "Qiimayntaada lama soo rari karin. Fadlan isku day mar kale.";
 "courses_no_steps" = "Koorsadan tallaabooyin ma leh.";
 "courses_step_format" = "Tallaabada %d ee %d";
 "courses_resource" = "Kheyraadka koorsada";

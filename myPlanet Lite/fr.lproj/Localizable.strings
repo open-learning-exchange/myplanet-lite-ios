@@ -480,6 +480,9 @@
 "team_members_error_server" = "Le serveur n'a pas pu traiter la demande.";
 "team_members_error_response" = "Le serveur a renvoyé une réponse invalide.";
 "courses_untitled" = "Cours sans titre";
+"courses_rate_title" = "Notez ce cours";
+"courses_rate_action" = "Noter le cours";
+"courses_rate_load_error" = "Impossible de charger votre note. Veuillez réessayer.";
 "courses_no_steps" = "Ce cours n'a aucune étape.";
 "courses_step_format" = "Étape %d sur %d";
 "courses_resource" = "Ressource du cours";
