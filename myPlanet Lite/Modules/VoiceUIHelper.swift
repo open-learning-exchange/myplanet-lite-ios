@@ -47,7 +47,7 @@ enum VoiceUIHelper {
         }
     }
 
-    static func markdownText(from message: String, preservingLineBreaks: Bool = false) -> AttributedString {
+    nonisolated static func markdownText(from message: String, preservingLineBreaks: Bool = false) -> AttributedString {
         let normalizedMessage = message.replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
         let parsedMessage = preservingLineBreaks

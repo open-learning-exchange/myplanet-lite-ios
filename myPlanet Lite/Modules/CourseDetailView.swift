@@ -18,6 +18,8 @@ struct CourseDetailView: View {
     @State private var showRequiredContentAlert = false
     @State private var showPassExamAlert = false
     @State private var passedSteps = Set<Int>()
+    @State private var preparedStep: PreparedCourseStep?
+    @State private var isProgressLoaded = false
 
     init(
         course: CourseDocument,
@@ -53,42 +55,50 @@ struct CourseDetailView: View {
             if course.steps.isEmpty {
                 ContentUnavailableView("courses_no_steps", systemImage: "list.bullet.rectangle")
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        Text(course.courseTitle).font(.system(size: 30, weight: .medium))
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(String(format: String(localized: "courses_step_format"), currentIndex + 1, course.steps.count))
-                            .font(.body).foregroundColor(.primary)
-                        Text(step.stepTitle).font(.headline)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let description = step.description, !description.isEmpty {
-                            MarkdownPreservingLineBreaksText(text: description, font: .body, color: .primary)
-                        }
-                        ForEach(step.resources) { resource in resourceRow(resource) }
-                        if let survey = step.survey {
-                            embeddedButton(title: "courses_step_survey", icon: "ic_course_step_survey_24") {
-                                selectedSurvey = EmbeddedCourseSurvey(
-                                    document: preparedSurvey(survey, isExam: false),
-                                    isExam: false,
-                                    stepIndex: currentIndex
-                                )
+                if let preparedStep, preparedStep.index == currentIndex {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            Text(course.courseTitle).font(.system(size: 30, weight: .medium))
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(String(format: String(localized: "courses_step_format"), currentIndex + 1, course.steps.count))
+                                .font(.body).foregroundColor(.primary)
+                            Text(step.stepTitle).font(.headline)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if let content = preparedStep.content {
+                                MarkdownPreservingLineBreaksText(content: content, font: .body, color: .primary, isLazy: true)
                             }
-                        }
-                        if let exam = step.exam {
-                            embeddedButton(title: "courses_step_exam", icon: "ic_course_step_exam_24") {
-                                selectedSurvey = EmbeddedCourseSurvey(
-                                    document: preparedSurvey(exam, isExam: true),
-                                    isExam: true,
-                                    stepIndex: currentIndex
-                                )
+                            ForEach(step.resources) { resource in resourceRow(resource) }
+                            if let survey = step.survey {
+                                embeddedButton(title: "courses_step_survey", icon: "ic_course_step_survey_24") {
+                                    selectedSurvey = EmbeddedCourseSurvey(
+                                        document: preparedSurvey(survey, isExam: false),
+                                        isExam: false,
+                                        stepIndex: currentIndex
+                                    )
+                                }
                             }
-                        }
-                    }.padding(22)
+                            if let exam = step.exam {
+                                embeddedButton(title: "courses_step_exam", icon: "ic_course_step_exam_24") {
+                                    selectedSurvey = EmbeddedCourseSurvey(
+                                        document: preparedSurvey(exam, isExam: true),
+                                        isExam: true,
+                                        stepIndex: currentIndex
+                                    )
+                                }
+                            }
+                        }.padding(22)
+                    }
+                } else {
+                    ProgressView()
+                        .progressViewStyle(.circular)
+                        .controlSize(.large)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 HStack {
                     Button("survey_response_previous") { currentIndex = max(currentIndex - 1, 0) }
                         .font(.body.weight(.medium)).disabled(currentIndex == 0).buttonStyle(.plain)
                     Spacer()
+                    if !isProgressLoaded { ProgressView().padding(.trailing, 8) }
                     Button(currentIndex == course.steps.count - 1 ? "courses_finish" : "survey_response_next") {
                         if let pendingIndex {
                             currentIndex = pendingIndex
@@ -110,6 +120,7 @@ struct CourseDetailView: View {
                             }
                         }
                     }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(Color("button_primary"))
+                        .disabled(!isProgressLoaded || preparedStep?.index != currentIndex)
                 }.padding(.horizontal, 28).padding(.vertical, 18)
             }
         }
@@ -119,6 +130,7 @@ struct CourseDetailView: View {
         .task {
             if !isOffline { try? await client.recordVisit(course: course) }
         }
+        .task(id: currentIndex) { await prepareStep(at: currentIndex) }
         .task {
             guard !course.steps.isEmpty else { return }
             passedSteps.formUnion(await loadPassedSteps())
@@ -127,6 +139,7 @@ struct CourseDetailView: View {
             completion.isVerified = loaded.isVerified
             currentIndex = CourseStepGating.reachableStepIndex(currentIndex, steps: course.steps, passedStepNumbers: passedSteps)
             if completion.isVerified, let firstPendingIndex { currentIndex = min(currentIndex, firstPendingIndex) }
+            isProgressLoaded = true
             if currentIndex == 0 { await onProgress(1, passesOnOpen(1)) }
         }
         .alert("courses_pass_exam_title", isPresented: $showPassExamAlert) {
@@ -164,6 +177,16 @@ struct CourseDetailView: View {
                 }
             }
         }
+    }
+
+    private func prepareStep(at index: Int) async {
+        guard course.steps.indices.contains(index), preparedStep?.index != index else { return }
+        var content: MarkdownContent?
+        if let description = course.steps[index].description, !description.isEmpty {
+            content = await Task.detached(priority: .userInitiated) { MarkdownContent(text: description) }.value
+        }
+        guard !Task.isCancelled else { return }
+        preparedStep = PreparedCourseStep(index: index, content: content)
     }
 
     private var step: CourseStep { course.steps[currentIndex] }
@@ -238,6 +261,11 @@ struct CourseDetailView: View {
             questions: questions, wasTranslatedWithAI: source.wasTranslatedWithAI
         )
     }
+}
+
+private struct PreparedCourseStep {
+    let index: Int
+    let content: MarkdownContent?
 }
 
 private struct EmbeddedCourseSurvey: Identifiable {
