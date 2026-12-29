@@ -92,6 +92,8 @@ struct CoursesDashboardView: View {
                 isOffline: isOffline,
                 initialStep: course.initialStep,
                 loadPassedSteps: { await model.passedSteps(for: course.course) },
+                loadCompletion: { await model.contentCompletion(for: course.course, isOffline: isOffline) },
+                onContentCompleted: { model.markContentCompleted($0, course: course.course) },
                 onProgress: { step, passed in await model.saveProgress(course: course.course, step: step, passed: passed) }
             )
         }

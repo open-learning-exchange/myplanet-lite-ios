@@ -7,12 +7,14 @@ struct CourseDetailView: View {
     let isOffline: Bool
     let initialStep: Int
     let loadPassedSteps: () async -> Set<Int>
+    let loadCompletion: () async -> CourseContentCompletion
+    let onContentCompleted: (String) -> Void
     let onProgress: (Int, Bool) async -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var currentIndex = 0
     @State private var selectedResource: CourseResource?
     @State private var selectedSurvey: EmbeddedCourseSurvey?
-    @State private var completedRequiredSteps = Set<Int>()
+    @State private var completion = CourseContentCompletion()
     @State private var showRequiredContentAlert = false
     @State private var showPassExamAlert = false
     @State private var passedSteps = Set<Int>()
@@ -24,6 +26,8 @@ struct CourseDetailView: View {
         isOffline: Bool,
         initialStep: Int = 0,
         loadPassedSteps: @escaping () async -> Set<Int> = { [] },
+        loadCompletion: @escaping () async -> CourseContentCompletion = { CourseContentCompletion() },
+        onContentCompleted: @escaping (String) -> Void = { _ in },
         onProgress: @escaping (Int, Bool) async -> Void
     ) {
         self.course = course
@@ -32,6 +36,8 @@ struct CourseDetailView: View {
         self.isOffline = isOffline
         self.initialStep = initialStep
         self.loadPassedSteps = loadPassedSteps
+        self.loadCompletion = loadCompletion
+        self.onContentCompleted = onContentCompleted
         self.onProgress = onProgress
         _currentIndex = State(initialValue: min(max(initialStep, 0), max(course.steps.count - 1, 0)))
     }
@@ -84,12 +90,13 @@ struct CourseDetailView: View {
                         .font(.body.weight(.medium)).disabled(currentIndex == 0).buttonStyle(.plain)
                     Spacer()
                     Button(currentIndex == course.steps.count - 1 ? "courses_finish" : "survey_response_next") {
-                        if isPassPending {
-                            showPassExamAlert = true
-                            return
-                        }
-                        guard !hasPendingRequiredContent else {
-                            showRequiredContentAlert = true
+                        if let pendingIndex {
+                            currentIndex = pendingIndex
+                            if isPassPending {
+                                showPassExamAlert = true
+                            } else {
+                                showRequiredContentAlert = true
+                            }
                             return
                         }
                         if currentIndex < course.steps.count - 1 {
@@ -114,8 +121,12 @@ struct CourseDetailView: View {
         }
         .task {
             guard !course.steps.isEmpty else { return }
-            passedSteps = await loadPassedSteps()
+            passedSteps.formUnion(await loadPassedSteps())
+            let loaded = await loadCompletion()
+            completion.completed.formUnion(loaded.completed)
+            completion.isVerified = loaded.isVerified
             currentIndex = CourseStepGating.reachableStepIndex(currentIndex, steps: course.steps, passedStepNumbers: passedSteps)
+            if completion.isVerified, let firstPendingIndex { currentIndex = min(currentIndex, firstPendingIndex) }
             if currentIndex == 0 { await onProgress(1, passesOnOpen(1)) }
         }
         .alert("courses_pass_exam_title", isPresented: $showPassExamAlert) {
@@ -139,7 +150,13 @@ struct CourseDetailView: View {
                 onDraftSaved: {}
             )
             .submissionCompletionAction {
-                completedRequiredSteps.insert(item.stepIndex)
+                let key = item.isExam
+                    ? CourseContentKey.exam(in: course.steps, at: item.stepIndex)
+                    : CourseContentKey.survey(in: course.steps, at: item.stepIndex)
+                if let key {
+                    completion.completed.insert(key)
+                    onContentCompleted(key)
+                }
                 if item.isExam {
                     let stepNumber = item.stepIndex + 1
                     passedSteps.insert(stepNumber)
@@ -151,15 +168,21 @@ struct CourseDetailView: View {
 
     private var step: CourseStep { course.steps[currentIndex] }
     private var isPassPending: Bool {
-        step.requiresPass && !passedSteps.contains(currentIndex + 1)
+        step.requiresPass && CourseStepGating.isExamPending(
+            at: currentIndex, steps: course.steps, passedStepNumbers: passedSteps, completion: completion
+        )
+    }
+    private var firstPendingIndex: Int? {
+        CourseStepGating.firstPendingStepIndex(steps: course.steps, passedStepNumbers: passedSteps, completion: completion)
+    }
+    private var pendingIndex: Int? {
+        if CourseStepGating.isStepPending(
+            at: currentIndex, steps: course.steps, passedStepNumbers: passedSteps, completion: completion
+        ) { return currentIndex }
+        return currentIndex == course.steps.count - 1 ? firstPendingIndex : nil
     }
     private func passesOnOpen(_ stepNumber: Int) -> Bool {
         course.steps.indices.contains(stepNumber - 1) ? course.steps[stepNumber - 1].passesOnOpen : true
-    }
-    private var hasPendingRequiredContent: Bool {
-        let hasExam = !(step.exam?.questions.isEmpty ?? true) && !step.requiresPass
-        let hasSurvey = !(step.survey?.questions.isEmpty ?? true)
-        return (hasExam || hasSurvey) && !completedRequiredSteps.contains(currentIndex)
     }
 
     private func resourceRow(_ resource: CourseResource) -> some View {

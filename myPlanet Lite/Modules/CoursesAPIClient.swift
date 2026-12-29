@@ -170,7 +170,7 @@ struct CoursesAPIClient {
         "db/resources/\(segment(resourceId))/\(segment(filename))"
     }
 
-    private func json<T: Decodable>(path: String, method: String, body: [String: Any]?) async throws -> T {
+    func json<T: Decodable>(path: String, method: String, body: [String: Any]?) async throws -> T {
         let value = try await request(path: path, method: method, body: body)
         do { return try JSONDecoder().decode(T.self, from: value) }
         catch { throw CoursesAPIError.invalidResponse }
